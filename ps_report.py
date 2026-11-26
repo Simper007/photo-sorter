@@ -148,7 +148,9 @@ footer{color:var(--muted);font-size:12px;padding:26px 28px;max-width:1500px;marg
 JS = """
 const PS_LANG = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ru';
 document.documentElement.lang = PS_LANG;
+PS_I18N_ENABLED = (PS_LANG === 'en');
 function reportTranslate(){
+  PS_I18N_ENABLED = (PS_LANG === 'en');
   if(PS_LANG === 'en') psTranslateTree(document.body);
 }
 function selected(){

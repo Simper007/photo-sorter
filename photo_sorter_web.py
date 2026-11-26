@@ -1566,7 +1566,9 @@ const PAGE_VERSION = ((document.querySelector('.brand .ver') || {}).textContent 
   .replace(/^v/, '').trim();
 
 let LANG = (localStorage.getItem('ps_lang') === 'en') ? 'en' : 'ru';
+PS_I18N_ENABLED = (LANG === 'en');
 function translateUI(){
+  PS_I18N_ENABLED = (LANG === 'en');
   if(LANG === 'en') psTranslateTree(document.body);
 }
 function setLang(lang){
@@ -1657,6 +1659,7 @@ function fillForm(s){
   if(!localStorage.getItem('ps_lang') && s.lang){
     LANG = s.lang === 'en' ? 'en' : 'ru';
   }
+  PS_I18N_ENABLED = (LANG === 'en');
   $('#langSelect').value = LANG;
   document.documentElement.lang = LANG;
   $('#scanRoot').value = s.source || '';

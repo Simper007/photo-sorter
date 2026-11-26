@@ -492,7 +492,9 @@ const PS_I18N = {data};
 const PS_ATTR = {attrs};
 const PS_RULE_DATA = {rules};
 const PS_RULES = PS_RULE_DATA.map(([p, r]) => [new RegExp(p), r]);
+let PS_I18N_ENABLED = false;
 function psTranslate(value) {{
+  if (!PS_I18N_ENABLED) return value;
   if (value == null) return value;
   const s = String(value);
   const collapsed = s.replace(/\\s+/g, " ").trim();
