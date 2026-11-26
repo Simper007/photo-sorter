@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+release/
+*.spec.bak
+
+# App data / generated reports
+_report/
+_photo_cache.json
+settings.json
+selection.json
+web.log
+*.tmp
+
+# Test artifacts and internal notes
+DEV_PROGRESS.md
+ps_*.log
+ps_*_check.py
+ps_*_test.py
+ps_cdp.py
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

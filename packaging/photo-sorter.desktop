@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Photo Sorter
+Name[ru]=Photo Sorter
+Comment=Find duplicates and bad shots, quarantine instead of deleting
+Comment[ru]=Поиск дублей и неудачных кадров, карантин вместо удаления
+Exec=photo-sorter
+Icon=photo-sorter
+Terminal=false
+Categories=Graphics;Utility;Photography;
+Keywords=photo;image;duplicate;quarantine;фото;дубли;карантин;
+StartupNotify=true

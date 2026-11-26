@@ -1,0 +1,130 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""Улучшение снимков: резкость, тёмные/пересвеченные кадры, автокоррекция.
+
+Оригинал никогда не изменяется: рядом создаётся файл `<имя>_improved.jpg`.
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+try:
+    from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+    PIL_OK = True
+except Exception:  # pragma: no cover - зависит от окружения
+    Image = None  # type: ignore[assignment]
+    ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
+    PIL_OK = False
+
+MODES = {"sharpen", "dark", "overexposed", "auto"}
+
+
+def _unique_dest(folder: Path, stem: str) -> Path:
+    dest = folder / f"{stem}_improved.jpg"
+    index = 2
+    while dest.exists():
+        dest = folder / f"{stem}_improved_{index}.jpg"
+        index += 1
+    return dest
+
+
+def _sharpen(img):
+    img = ImageEnhance.Contrast(img).enhance(1.04)
+    img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=175, threshold=2))
+    return ImageEnhance.Color(img).enhance(1.02)
+
+
+def _dark(img):
+    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img = ImageEnhance.Brightness(img).enhance(1.18)
+    img = ImageEnhance.Contrast(img).enhance(1.08)
+    img = ImageEnhance.Color(img).enhance(1.04)
+    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=120, threshold=3))
+
+
+def _overexposed(img):
+    img = ImageEnhance.Brightness(img).enhance(0.84)
+    img = ImageOps.autocontrast(img, cutoff=1.0)
+    img = ImageEnhance.Contrast(img).enhance(1.06)
+    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=110, threshold=3))
+
+
+def _auto(img):
+    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img = ImageEnhance.Contrast(img).enhance(1.05)
+    img = ImageEnhance.Color(img).enhance(1.04)
+    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=140, threshold=3))
+
+
+def enhance_image(src, mode: str = "auto") -> dict:
+    """Создаёт улучшенную копию и возвращает сведения о ней."""
+    if not PIL_OK:
+        raise ValueError(
+            "Для улучшения снимков нужен Pillow.\n"
+            "Установите: py -m pip install pillow"
+        )
+    src = Path(src).expanduser().resolve()
+    if not src.is_file():
+        raise ValueError(f"Файл не найден:\n{src}")
+    if "_improved" in src.stem:
+        raise ValueError("Это уже улучшенная копия — выберите оригинал.")
+    if src.suffix.lower() not in {
+        ".jpg", ".jpeg", ".jpe", ".png", ".webp", ".bmp", ".tif", ".tiff",
+        ".heic", ".heif", ".avif",
+    }:
+        raise ValueError("Этот формат не поддерживается для улучшения.")
+    mode = mode if mode in MODES else "auto"
+
+    with Image.open(src) as im:
+        exif = im.getexif()
+        icc = im.info.get("icc_profile")
+        img = ImageOps.exif_transpose(im).convert("RGB")
+        if mode == "sharpen":
+            img = _sharpen(img)
+        elif mode == "dark":
+            img = _dark(img)
+        elif mode == "overexposed":
+            img = _overexposed(img)
+        else:
+            img = _auto(img)
+
+        dest = _unique_dest(src.parent, src.stem)
+        temp = dest.with_name(dest.name + ".tmp")
+        exif[274] = 1  # после exif_transpose ориентация уже нормальная
+        save_kwargs = {
+            "quality": 92,
+            "optimize": True,
+            "progressive": True,
+        }
+        try:
+            if exif:
+                save_kwargs["exif"] = exif.tobytes()
+        except Exception:
+            pass
+        if icc:
+            save_kwargs["icc_profile"] = icc
+        try:
+            img.save(temp, "JPEG", **save_kwargs)
+            os.replace(temp, dest)
+        except Exception:
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+            raise
+
+    try:
+        size = dest.stat().st_size
+    except OSError:
+        size = 0
+    return {
+        "source": str(src),
+        "path": str(dest),
+        "name": dest.name,
+        "mode": mode,
+        "width": img.width,
+        "height": img.height,
+        "bytes": size,
+    }
