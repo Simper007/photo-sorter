@@ -1562,6 +1562,8 @@ const num = id => {
   const v = $('#'+id).value.trim();
   return v === '' ? 0 : Number(v);
 };
+const PAGE_VERSION = ((document.querySelector('.brand .ver') || {}).textContent || '')
+  .replace(/^v/, '').trim();
 
 let LANG = (localStorage.getItem('ps_lang') === 'en') ? 'en' : 'ru';
 function translateUI(){
@@ -1795,6 +1797,14 @@ async function poll(initial){
   setServer(true);
   const previous = ST;
   ST = st;
+  if(st.version && PAGE_VERSION && st.version !== PAGE_VERSION){
+    const key = 'ps_reloaded_' + st.version;
+    if(!sessionStorage.getItem(key)){
+      sessionStorage.setItem(key, '1');
+      location.reload();
+      return;
+    }
+  }
   renderTask(st.task);
   renderLogs(st.log);
   updateSelectionUI(st.selection);
@@ -2453,9 +2463,18 @@ def already_running(port: int) -> bool:
         import urllib.request
         with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state", timeout=1.2) as resp:
             data = json.loads(resp.read().decode("utf-8"))
-        return isinstance(data, dict) and "task" in data and "settings" in data
+        if not isinstance(data, dict) or "task" not in data or "settings" not in data:
+            return False
+        # Не переиспользуем старый сервер другой версии: иначе браузер
+        # откроет устаревший интерфейс.
+        return str(data.get("version") or "") == APP_VERSION
     except Exception:
         return False
+
+
+def browser_url(port: int) -> str:
+    """URL с версией в query — браузер не переиспользует старую вкладку."""
+    return f"http://127.0.0.1:{port}/?v={APP_VERSION}"
 
 
 def run(port: int = 0, open_browser: bool = True) -> int:
@@ -2468,8 +2487,10 @@ def run(port: int = 0, open_browser: bool = True) -> int:
         except OSError:
             if already_running(port):
                 url = f"http://127.0.0.1:{port}/"
+                open_url = browser_url(port)
+                app_log(f"Открываю уже запущенный сервер: {url}")
                 if open_browser:
-                    webbrowser.open(url)
+                    webbrowser.open(open_url)
                 return 0
             server = make_server(app, 0)
     else:
@@ -2480,8 +2501,10 @@ def run(port: int = 0, open_browser: bool = True) -> int:
             except OSError:
                 if already_running(candidate):
                     url = f"http://127.0.0.1:{candidate}/"
+                    open_url = browser_url(candidate)
+                    app_log(f"Открываю уже запущенный сервер: {url}")
                     if open_browser:
-                        webbrowser.open(url)
+                        webbrowser.open(open_url)
                     return 0
                 continue
         if server is None:
@@ -2489,13 +2512,14 @@ def run(port: int = 0, open_browser: bool = True) -> int:
 
     actual_port = server.server_address[1]
     url = f"http://127.0.0.1:{actual_port}/"
+    open_url = browser_url(actual_port)
     app_log(f"Сервер запущен: {url}")
     console(f"{APP_NAME} {APP_VERSION}")
     console(f"Откройте в браузере: {url}")
     console("Для остановки закройте это окно или нажмите «Выход» на странице.")
 
     if open_browser:
-        threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+        threading.Timer(0.6, lambda: webbrowser.open(open_url)).start()
     try:
         server.serve_forever(poll_interval=0.35)
     except KeyboardInterrupt:
