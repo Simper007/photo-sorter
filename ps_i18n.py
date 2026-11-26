@@ -282,6 +282,8 @@ EN: dict[str, str] = {
     "зелёная рамка — файл остаётся": "green border — file stays",
     "красная рамка — попадёт в карантин": "red border — will go to quarantine",
     "«рекомендуем» — выбор скрипта": "“recommended” — script choice",
+    "жёлтый бейдж «рекомендуем» — выбор скрипта":
+        "yellow “recommended” badge — the script’s choice",
     "Здесь собраны похожие кадры. Скрипт предлагает оставить лучший, но вы можете нажать «Оставить» на любом другом кадре или на всей серии сразу. Кнопка «Удалить» только помечает файл: он попадёт в карантин, и его можно будет вернуть.":
         "Similar shots are grouped here. The script suggests keeping the best one, but you can press “Keep” on any other shot or the whole burst. “Delete” only marks a file: it goes to quarantine and can be restored.",
     "Все группы:": "All groups:",
@@ -292,7 +294,18 @@ EN: dict[str, str] = {
     "Ничего не выбрано": "Nothing selected",
     "Оставить все": "Keep all",
     "Удалить все": "Delete all",
+    "Улучшить все": "Improve all",
     "Автокоррекция": "Auto-correct",
+    "Отменить": "Cancel",
+    "Оригинал оставлен.": "Original kept.",
+    "Улучшенный снимок сохранён; оригинал оставлен.":
+        "Improved copy saved; original kept.",
+    "Не удалось отменить улучшение: ": "Could not cancel improvement: ",
+    "Не удалось отменить улучшение:": "Could not cancel improvement:",
+    "Улучшено кадров: ": "Improved frames: ",
+    "Улучшено кадров:": "Improved frames:",
+    "ошибок: ": "errors: ",
+    "ошибок:": "errors:",
     "рекомендуем оставить": "recommended to keep",
     "Оставить": "Keep",
     "Удалить": "Delete",
@@ -300,6 +313,7 @@ EN: dict[str, str] = {
     "Дубли и серии показаны выше, в первом разделе. Здесь — размытые, тёмные и повреждённые файлы, старые скриншоты и превью. «Надёжность» — уверенность эвристики, а не оценка ценности снимка. У каждого раздела свои кнопки выбора.":
         "Duplicates and bursts are in the first section. Here you see blurry, dark and corrupted files, old screenshots and previews. “Confidence” is the heuristic’s certainty, not the photo’s value. Every section has its own selection buttons.",
     "Превью": "Preview",
+    "нет превью": "no preview",
     "Файл": "File",
     "Дата": "Date",
     "Размер": "Size",
@@ -336,6 +350,9 @@ EN: dict[str, str] = {
     "Для запуска без интерфейса:": "To run without the UI:",
     "Самые большие файлы (стоит глянуть вручную)":
         "Largest files (worth a manual look)",
+    "Самые большие фото и документы (стоит глянуть вручную)":
+        "Largest photos and documents (worth a manual look)",
+    "Видео файлы": "Video files",
     "Кадр": "Frame",
     "Тип": "Type",
     "Категории и источники дат": "Categories and date sources",
@@ -393,6 +410,8 @@ ATTR_EN: dict[str, str] = {
         "Invert selection without touching recommended shots",
     "Улучшить рекомендованный кадр и оставить его вместо остальных":
         "Improve the recommended shot and keep it instead of the rest",
+    "Создать улучшенные копии для всех кадров серии; выбор оригинала или улучшенного — под каждым кадром":
+        "Create improved copies for every shot in the burst; choose original or improved under each shot",
     "Оставить все кадры этой серии": "Keep all shots in this burst",
     "Пометить на удаление все кадры серии, включая рекомендованный":
         "Mark all shots in the burst for removal, including the recommended one",

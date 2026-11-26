@@ -196,6 +196,7 @@ def auto_quarantine_dir(root) -> str:
 class App:
     def __init__(self) -> None:
         self.lock = threading.RLock()
+        self.enhance_lock = threading.Lock()
         self.settings = load_settings()
         self.logs: list[str] = []
         self.task = self._idle()
@@ -324,6 +325,27 @@ class App:
             self.settings["report_dir"] = resolved
             save_settings(self.settings)
         return self.report_info()
+
+    # --- улучшенные копии -------------------------------------------------
+
+    def enhancements_path(self) -> Path | None:
+        with self.lock:
+            directory = self.active_report_dir
+        if not directory:
+            return None
+        return Path(directory) / "_report" / "enhancements.json"
+
+    def load_enhancements(self) -> dict:
+        path = self.enhancements_path()
+        if not path:
+            return {}
+        data = load_json(path, {})
+        return data if isinstance(data, dict) else {}
+
+    def save_enhancements(self, data: dict) -> None:
+        path = self.enhancements_path()
+        if path:
+            save_json(path, data)
 
     # --- выбор из отчёта --------------------------------------------------
 
@@ -499,6 +521,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, html, "text/html; charset=utf-8")
             elif path == "/api/state":
                 self._json(self.app.snapshot())
+            elif path == "/api/enhancements":
+                self._api_enhancements({})
             elif path == "/api/selection":
                 with self.app.lock:
                     data = {
@@ -587,6 +611,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/browse": self._api_browse,
                 "/api/open": self._api_open,
                 "/api/enhance": self._api_enhance,
+                "/api/enhance/cancel": self._api_enhance_cancel,
                 "/api/report/activate": self._api_report_activate,
                 "/api/settings": self._api_settings,
                 "/api/shutdown": self._api_shutdown,
@@ -695,9 +720,90 @@ class Handler(BaseHTTPRequestHandler):
         base = Path(root).expanduser().resolve()
         if not source.is_relative_to(base):
             raise ValueError("Улучшать можно только файлы из папки активного отчёта.")
-        result = enhance_image(source, str(data.get("mode") or "auto"))
+        key = os.path.normcase(str(source))
+        with self.app.enhance_lock:
+            state = self.app.load_enhancements()
+            existing = state.get(key)
+            if isinstance(existing, dict):
+                improved = Path(str(existing.get("improved") or ""))
+                if improved.is_file():
+                    result = {
+                        "source": str(source),
+                        "path": str(improved),
+                        "name": improved.name,
+                        "mode": existing.get("mode") or "auto",
+                        "cached": True,
+                    }
+                    result["url"] = "/image?path=" + quote(str(improved), safe="")
+                    self._json(result)
+                    return
+                state.pop(key, None)
+            result = enhance_image(source, str(data.get("mode") or "auto"))
+            state[key] = {
+                "source": str(source),
+                "improved": result["path"],
+                "name": result["name"],
+                "mode": result["mode"],
+                "created": datetime.now().isoformat(timespec="seconds"),
+            }
+            self.app.save_enhancements(state)
         result["url"] = "/image?path=" + quote(str(result["path"]), safe="")
+        result["cached"] = False
         self._json(result)
+
+    def _api_enhance_cancel(self, data: dict) -> None:
+        raw = str(data.get("path") or "").strip()
+        if not raw:
+            raise ValueError("Не указан файл для отмены улучшения.")
+        root = (self.app.active_report_root
+                or str(self.app.settings.get("source") or "")).strip()
+        source = Path(raw).expanduser().resolve()
+        if root and not source.is_relative_to(Path(root).expanduser().resolve()):
+            raise ValueError("Файл вне папки активного отчёта.")
+        key = os.path.normcase(str(source))
+        deleted = False
+        with self.app.enhance_lock:
+            state = self.app.load_enhancements()
+            record = state.pop(key, None)
+            if record:
+                self.app.save_enhancements(state)
+        if isinstance(record, dict):
+            improved = Path(str(record.get("improved") or ""))
+            try:
+                if (improved.is_file()
+                        and improved.parent.resolve() == source.parent.resolve()
+                        and "_improved" in improved.stem):
+                    improved.unlink()
+                    deleted = True
+            except OSError as exc:
+                app_log(f"Не удалось удалить улучшенную копию {improved}: {exc}")
+        self._json({"cancelled": bool(record), "path": str(source), "deleted": deleted})
+
+    def _api_enhancements(self, data: dict) -> None:
+        with self.app.enhance_lock:
+            state = self.app.load_enhancements()
+            items = []
+            stale = []
+            for key, record in state.items():
+                if not isinstance(record, dict):
+                    stale.append(key)
+                    continue
+                improved = Path(str(record.get("improved") or ""))
+                if not improved.is_file():
+                    stale.append(key)
+                    continue
+                items.append({
+                    "source": record.get("source") or "",
+                    "improved": str(improved),
+                    "name": improved.name,
+                    "url": "/image?path=" + quote(str(improved), safe=""),
+                    "mode": record.get("mode") or "auto",
+                })
+            if stale:
+                for key in stale:
+                    state.pop(key, None)
+                self.app.save_enhancements(state)
+        self._json({"report_dir": self.app.active_report_dir, "items": items})
 
     def _api_report_activate(self, data: dict) -> None:
         info = self.app.activate_report(str(data.get("report_dir") or ""))

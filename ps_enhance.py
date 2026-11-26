@@ -31,31 +31,39 @@ def _unique_dest(folder: Path, stem: str) -> Path:
 
 
 def _sharpen(img):
-    img = ImageEnhance.Contrast(img).enhance(1.04)
-    img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=175, threshold=2))
-    return ImageEnhance.Color(img).enhance(1.02)
+    # Две шкалы unsharp mask: мелкие детали + средние контуры.
+    # Обычный однократный UnsharpMask на сильно размытых снимках почти незаметен.
+    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img = ImageEnhance.Contrast(img).enhance(1.08)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.1, percent=140, threshold=1))
+    img = img.filter(ImageFilter.UnsharpMask(radius=3.2, percent=240, threshold=2))
+    return ImageEnhance.Sharpness(img).enhance(1.4)
 
 
 def _dark(img):
     img = ImageOps.autocontrast(img, cutoff=0.5)
-    img = ImageEnhance.Brightness(img).enhance(1.18)
-    img = ImageEnhance.Contrast(img).enhance(1.08)
-    img = ImageEnhance.Color(img).enhance(1.04)
-    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=120, threshold=3))
+    img = ImageEnhance.Brightness(img).enhance(1.22)
+    img = ImageEnhance.Contrast(img).enhance(1.12)
+    img = ImageEnhance.Color(img).enhance(1.05)
+    img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=200, threshold=2))
+    return ImageEnhance.Sharpness(img).enhance(1.3)
 
 
 def _overexposed(img):
-    img = ImageEnhance.Brightness(img).enhance(0.84)
+    img = ImageEnhance.Brightness(img).enhance(0.82)
     img = ImageOps.autocontrast(img, cutoff=1.0)
-    img = ImageEnhance.Contrast(img).enhance(1.06)
-    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=110, threshold=3))
+    img = ImageEnhance.Contrast(img).enhance(1.08)
+    img = img.filter(ImageFilter.UnsharpMask(radius=2.0, percent=180, threshold=2))
+    return ImageEnhance.Sharpness(img).enhance(1.25)
 
 
 def _auto(img):
     img = ImageOps.autocontrast(img, cutoff=0.5)
-    img = ImageEnhance.Contrast(img).enhance(1.05)
+    img = ImageEnhance.Contrast(img).enhance(1.08)
     img = ImageEnhance.Color(img).enhance(1.04)
-    return img.filter(ImageFilter.UnsharpMask(radius=1.5, percent=140, threshold=3))
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=130, threshold=1))
+    img = img.filter(ImageFilter.UnsharpMask(radius=3.0, percent=210, threshold=2))
+    return ImageEnhance.Sharpness(img).enhance(1.3)
 
 
 def enhance_image(src, mode: str = "auto") -> dict:
