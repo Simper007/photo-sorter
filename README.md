@@ -66,11 +66,12 @@ cd PhotoSorter-1.1.0
 RPM-пакет: `photo-sorter-1.1.0-1.x86_64.rpm`.
 
 ```bash
-sudo dnf install ./photo-sorter-1.1.0-1.x86_64.rpm   # Fedora/RHEL
-# или
 sudo rpm -i photo-sorter-1.1.0-1.x86_64.rpm
 photo-sorter
 ```
+
+Пакет собран без GPG-подписи. Если `dnf` требует подпись, используйте
+`sudo dnf install --nogpgcheck ./photo-sorter-1.1.0-1.x86_64.rpm`.
 
 RPM устанавливает приложение в `/opt/photo-sorter`, ярлык — в
 `/usr/bin/photo-sorter`. Нужны Python 3.10+, Pillow и numpy; поддержка HEIC/HEIF
