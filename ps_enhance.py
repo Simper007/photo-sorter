@@ -18,7 +18,7 @@ except Exception:  # pragma: no cover - зависит от окружения
     ImageEnhance = ImageFilter = ImageOps = None  # type: ignore[assignment]
     PIL_OK = False
 
-MODES = {"sharpen", "dark", "overexposed", "auto"}
+MODES = {"sharpen", "dark", "overexposed", "auto", "mild"}
 
 
 def _unique_dest(folder: Path, stem: str) -> Path:
@@ -57,13 +57,50 @@ def _overexposed(img):
     return ImageEnhance.Sharpness(img).enhance(1.25)
 
 
-def _auto(img):
-    img = ImageOps.autocontrast(img, cutoff=0.5)
-    img = ImageEnhance.Contrast(img).enhance(1.08)
+def _auto_white_balance(img):
+    """Мягкий баланс белого по средним значениям каналов (gray-world)."""
+    try:
+        from PIL import ImageStat
+        means = ImageStat.Stat(img).mean
+        avg = sum(means) / 3.0
+        gains = []
+        for value in means:
+            if not value:
+                gains.append(1.0)
+            else:
+                gains.append(max(0.82, min(1.18, avg / value)))
+        channels = []
+        for channel, gain in zip(img.split(), gains):
+            channels.append(channel.point(
+                lambda v, g=gain: max(0, min(255, int(v * g)))
+            ))
+        return Image.merge("RGB", channels)
+    except Exception:
+        return img
+
+
+def _mild(img):
+    """Очень мягкая коррекция: баланс белого, цвет, лёгкая чёткость.
+
+    Используется для обычных (неискажённых) снимков серий и для
+    сгенерированных картинок/арта, где агрессивная обработка только вредит.
+    """
+    img = _auto_white_balance(img)
+    img = ImageOps.autocontrast(img, cutoff=0.25)
     img = ImageEnhance.Color(img).enhance(1.04)
-    img = img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=130, threshold=1))
-    img = img.filter(ImageFilter.UnsharpMask(radius=3.0, percent=210, threshold=2))
-    return ImageEnhance.Sharpness(img).enhance(1.3)
+    img = ImageEnhance.Contrast(img).enhance(1.02)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.0, percent=70, threshold=4))
+    return ImageEnhance.Sharpness(img).enhance(1.05)
+
+
+def _auto(img):
+    """Общая автокоррекция для нормальных снимков: чуть заметнее, чем mild."""
+    img = _auto_white_balance(img)
+    img = ImageOps.autocontrast(img, cutoff=0.5)
+    img = ImageEnhance.Color(img).enhance(1.06)
+    img = ImageEnhance.Contrast(img).enhance(1.04)
+    img = img.filter(ImageFilter.UnsharpMask(radius=1.2, percent=100, threshold=3))
+    return ImageEnhance.Sharpness(img).enhance(1.08)
 
 
 def enhance_image(src, mode: str = "auto") -> dict:
@@ -95,6 +132,8 @@ def enhance_image(src, mode: str = "auto") -> dict:
             img = _dark(img)
         elif mode == "overexposed":
             img = _overexposed(img)
+        elif mode == "mild":
+            img = _mild(img)
         else:
             img = _auto(img)
 

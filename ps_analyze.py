@@ -35,7 +35,7 @@ except Exception:
 if PIL_OK:
     Image.MAX_IMAGE_PIXELS = 400_000_000
 
-CACHE_VERSION = 5
+CACHE_VERSION = 6
 DATA_VERSION = 2
 
 IMAGE_EXT = {
@@ -73,6 +73,7 @@ RE_DATE_TIME = re.compile(
     r"(19\d{2}|20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})[T _-](\d{2})[-_.:]?(\d{2})[-_.:]?(\d{2})"
 )
 RE_DATE_ONLY = re.compile(r"(19\d{2}|20\d{2})[-_.]?(\d{2})[-_.]?(\d{2})")
+CAMERA_TAGS = (271, 272, 42036, 34853, 36867, 36868, 306)
 
 REASON_LABELS = {
     "exact_duplicate": "Точная копия файла",
@@ -217,9 +218,14 @@ def _metrics(path: Path) -> dict:
                 exif = im.getexif()
                 orientation = exif.get(274, 1)
                 out["exif_present"] = bool(exif)
+                # Make/Model/Lens/GPS/даты съёмки — признаки реальной камеры.
+                out["camera_info"] = bool(any(
+                    exif.get(tag) for tag in CAMERA_TAGS
+                ))
             except Exception:
                 orientation = 1
                 out["exif_present"] = False
+                out["camera_info"] = False
             if orientation in (5, 6, 7, 8):
                 width, height = height, width
             out["width"], out["height"] = width, height
@@ -301,6 +307,7 @@ def analyze_file(path_str: str, root_str: str, cache: dict, light: bool = False)
         "saturation": None,
         "edge_ratio": None,
         "exif_present": None,
+        "camera_info": None,
         "metric": None,
         "status": "ok",
         "error": None,
@@ -316,9 +323,16 @@ def analyze_file(path_str: str, root_str: str, cache: dict, light: bool = False)
                 with Image.open(path) as im:
                     width, height = im.size
                     try:
-                        orientation = im.getexif().get(274, 1)
+                        exif = im.getexif()
+                        orientation = exif.get(274, 1)
+                        rec["exif_present"] = bool(exif)
+                        rec["camera_info"] = bool(any(
+                            exif.get(tag) for tag in CAMERA_TAGS
+                        ))
                     except Exception:
                         orientation = 1
+                        rec["exif_present"] = False
+                        rec["camera_info"] = False
                     if orientation in (5, 6, 7, 8):
                         width, height = height, width
                     rec["width"], rec["height"] = width, height
@@ -383,31 +397,33 @@ def classify(rec: dict, path: Path) -> str:
         return "document"
     if RE_MESSENGER.search(name):
         return "messenger"
-    if RE_ART.search(name):
-        return "artwork"
     width, height = rec.get("width"), rec.get("height")
     if width and height:
         longest = max(width, height)
         ratio = longest / max(1, min(width, height))
-        no_exif = rec.get("exif_present") is False or rec.get("date_source") != "exif"
+        camera = rec.get("camera_info")
+        if camera is None:
+            # Старые записи без нового поля: любой EXIF считаем признаком камеры.
+            has_camera = bool(rec.get("exif_present"))
+        else:
+            has_camera = bool(camera)
+        no_camera = not has_camera
         wallpaper_sizes = {
             (1920, 1080), (2560, 1440), (3840, 2160), (1366, 768),
             (1600, 900), (2880, 1800), (3440, 1440), (1080, 1920),
             (1440, 2560), (2160, 3840),
         }
+        # Явное имя арта/обоев — только если нет данных камеры/места съёмки.
+        if no_camera and RE_ART.search(name):
+            return "artwork"
         if ext == ".png" and rec.get("date_source") != "exif" and longest >= 700 and ratio >= 1.6:
             return "screenshot"
         white = rec.get("white_ratio") or 0
         bright = rec.get("brightness") or 0
         if white > 0.72 and bright > 205 and height > width:
             return "document"
-        if no_exif and (width, height) in wallpaper_sizes:
+        if no_camera and (width, height) in wallpaper_sizes:
             return "artwork"
-        if no_exif and longest >= 1200:
-            edges = rec.get("edge_ratio") or 0
-            color = rec.get("colorfulness") or 0
-            if edges < 0.06 and color > 55:
-                return "artwork"
         # Фотография текста/документа: много мелких контуров, мало цвета,
         # светлый или ровный фон.
         edges = rec.get("edge_ratio") or 0

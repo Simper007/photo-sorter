@@ -39,7 +39,7 @@ from ps_actions import (
     scan_archive,
     undo_operation,
 )
-from ps_analyze import REASON_LABELS
+from ps_analyze import REASON_LABELS, VIDEO_EXT
 from ps_enhance import enhance_image
 from ps_i18n import I18N_JS
 
@@ -81,6 +81,12 @@ ALLOWED_IMAGE = {
     ".jpg", ".jpeg", ".jpe", ".png", ".gif", ".bmp", ".webp", ".tif", ".tiff",
     ".heic", ".heif", ".avif", ".jxl",
 }
+VIDEO_TYPES = {
+    ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/x-m4v",
+    ".3gp": "video/3gpp", ".3g2": "video/3gpp2", ".avi": "video/x-msvideo",
+    ".mkv": "video/x-matroska", ".wmv": "video/x-ms-wmv",
+    ".webm": "video/webm", ".mpg": "video/mpeg", ".mpeg": "video/mpeg",
+}
 
 
 def console(message: str = "") -> None:
@@ -91,6 +97,12 @@ def console(message: str = "") -> None:
             sys.stdout.flush()
     except Exception:
         pass
+
+
+def media_url(kind: str, path) -> str:
+    """URL для /image или /video с прямыми слэшами (иначе media-элементы ломаются)."""
+    normalized = str(path).replace("\\", "/")
+    return f"/{kind}?path=" + quote(normalized, safe="")
 
 
 # ---------------------------------------------------------------------------
@@ -535,6 +547,8 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(204, b"", "image/x-icon")
             elif path == "/image":
                 self._serve_image(parse_qs(parsed.query).get("path", [""])[0])
+            elif path == "/video":
+                self._serve_video(parse_qs(parsed.query).get("path", [""])[0])
             elif path.startswith("/report"):
                 self._serve_report(path)
             else:
@@ -567,6 +581,78 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, body, content_type, {"Cache-Control": "max-age=600"})
 
+    def _serve_video(self, raw_path: str) -> None:
+        """Отдаёт видео с поддержкой Range, чтобы браузер мог его проигрывать."""
+        if not raw_path:
+            self._error("Не указан путь", 400)
+            return
+        path = Path(raw_path)
+        if not path.is_absolute():
+            self._error("Нужен абсолютный путь к файлу", 400)
+            return
+        if not path.is_file():
+            self._error("Файл не найден", 404)
+            return
+        ext = path.suffix.lower()
+        if ext not in VIDEO_EXT:
+            self._error("Тип файла не разрешён", 403)
+            return
+        try:
+            size = path.stat().st_size
+        except OSError as exc:
+            self._error(f"Не удалось прочитать файл: {exc}", 404)
+            return
+        start, end = 0, max(0, size - 1)
+        partial = False
+        range_header = self.headers.get("Range") or ""
+        if range_header.startswith("bytes=") and size > 0:
+            spec = range_header[6:].split(",", 1)[0].strip()
+            if "-" in spec:
+                first, last = spec.split("-", 1)
+                try:
+                    if first == "":
+                        length = int(last)
+                        start = max(0, size - length)
+                        end = size - 1
+                    else:
+                        start = int(first)
+                        end = int(last) if last else size - 1
+                except ValueError:
+                    start, end = 0, size - 1
+                else:
+                    if start >= size or start > end:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{size}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    end = min(end, size - 1)
+                    partial = True
+        length = max(0, end - start + 1)
+        self.send_response(206 if partial else 200)
+        self.send_header("Content-Type", VIDEO_TYPES.get(ext, "application/octet-stream"))
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "max-age=600")
+        self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(path.name))
+        if partial:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        self.end_headers()
+        if self.command == "HEAD" or length <= 0:
+            return
+        try:
+            with path.open("rb") as fh:
+                fh.seek(start)
+                remaining = length
+                while remaining > 0:
+                    chunk = fh.read(min(256 * 1024, remaining))
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    remaining -= len(chunk)
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+            pass
+
     def _serve_report(self, request_path: str) -> None:
         info = self.app.report_info()
         if not info["exists"]:
@@ -596,6 +682,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body, content_type)
 
     # --- POST ------------------------------------------------------------
+
+    def do_HEAD(self):  # noqa: N802
+        self.do_GET()
 
     def do_POST(self):  # noqa: N802
         path = urlparse(self.path).path
@@ -734,7 +823,7 @@ class Handler(BaseHTTPRequestHandler):
                         "mode": existing.get("mode") or "auto",
                         "cached": True,
                     }
-                    result["url"] = "/image?path=" + quote(str(improved), safe="")
+                    result["url"] = media_url("image", improved)
                     self._json(result)
                     return
                 state.pop(key, None)
@@ -747,7 +836,7 @@ class Handler(BaseHTTPRequestHandler):
                 "created": datetime.now().isoformat(timespec="seconds"),
             }
             self.app.save_enhancements(state)
-        result["url"] = "/image?path=" + quote(str(result["path"]), safe="")
+        result["url"] = media_url("image", result["path"])
         result["cached"] = False
         self._json(result)
 
@@ -796,7 +885,7 @@ class Handler(BaseHTTPRequestHandler):
                     "source": record.get("source") or "",
                     "improved": str(improved),
                     "name": improved.name,
-                    "url": "/image?path=" + quote(str(improved), safe=""),
+                    "url": media_url("image", improved),
                     "mode": record.get("mode") or "auto",
                 })
             if stale:
@@ -1344,7 +1433,7 @@ animation:fade .15s ease}
         <option value="en">English</option>
       </select>
       <button class="ghost" id="btnHelp">Как это работает</button>
-      <button class="ghost danger" id="btnExit">Выход</button>
+      <button class="ghost danger" id="btnExit" title="Остановить локальный сервер Photo Sorter">Остановить программу</button>
     </div>
   </div>
   <nav class="tabs">
@@ -2625,7 +2714,7 @@ def run(port: int = 0, open_browser: bool = True) -> int:
     app_log(f"Сервер запущен: {url}")
     console(f"{APP_NAME} {APP_VERSION}")
     console(f"Откройте в браузере: {url}")
-    console("Для остановки закройте это окно или нажмите «Выход» на странице.")
+    console("Для остановки закройте это окно или нажмите «Остановить программу» на странице.")
 
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(open_url)).start()

@@ -17,6 +17,8 @@ EN: dict[str, str] = {
     "нет связи с сервером": "server offline",
     "Как это работает": "How it works",
     "Выход": "Exit",
+    "Остановить программу": "Stop program",
+    "Остановить локальный сервер Photo Sorter": "Stop the local Photo Sorter server",
     "1. Анализ": "1. Analyze",
     "2. Отчёт": "2. Report",
     "3. Карантин": "3. Quarantine",
@@ -287,6 +289,9 @@ EN: dict[str, str] = {
     "Здесь собраны похожие кадры. Скрипт предлагает оставить лучший, но вы можете нажать «Оставить» на любом другом кадре или на всей серии сразу. Кнопка «Удалить» только помечает файл: он попадёт в карантин, и его можно будет вернуть.":
         "Similar shots are grouped here. The script suggests keeping the best one, but you can press “Keep” on any other shot or the whole burst. “Delete” only marks a file: it goes to quarantine and can be restored.",
     "Все группы:": "All groups:",
+    "Все файлы:": "All files:",
+    "Галочка отправляет файл в карантин, «Улучшить» создаёт рядом улучшенную копию с мягкой общей коррекцией. Для RAW и видео улучшение недоступно.":
+        "The checkbox sends the file to quarantine; “Improve” creates an improved copy next to it with gentle overall correction. Enhancement is unavailable for RAW and video.",
     "Выбрать всё": "Select all",
     "Выбрать надёжные": "Select reliable",
     "Инвертировать": "Invert",
@@ -295,6 +300,21 @@ EN: dict[str, str] = {
     "Оставить все": "Keep all",
     "Удалить все": "Delete all",
     "Улучшить все": "Improve all",
+    "Улучшить всё": "Improve all",
+    "Улучшить все кадры этого раздела. Оригиналы будут отмечены в карантин.":
+        "Improve all shots in this section. Originals will be marked for quarantine.",
+    "«Улучшить» создаёт отдельную копию рядом с оригиналом. Если оригинал не отмечен в карантин, останутся оба файла; «Отменить» удалит улучшенную копию и оставит оригинал.":
+        "“Improve” creates a separate copy next to the original. If the original is not marked for quarantine, both files remain; “Cancel” deletes the improved copy and keeps the original.",
+    "Оригинал отмечен в карантин — останется улучшенная копия.":
+        "Original marked for quarantine — the improved copy will remain.",
+    "Оригинал остаётся, улучшенная копия тоже сохранится — будут оба файла. Чтобы оставить только оригинал, нажмите «Отменить».":
+        "The original stays and the improved copy is saved too — both files remain. To keep only the original, press “Cancel”.",
+    "Оригинал будет отправлен в карантин — останется только улучшенная копия.":
+        "The original will be sent to quarantine — only the improved copy remains.",
+    "Оригинал останется вместе с улучшенной копией — будут оба файла. Поставьте галочку слева, чтобы убрать оригинал в карантин.":
+        "The original stays next to the improved copy — both files remain. Tick the checkbox on the left to move the original to quarantine.",
+    "Оригинал останется вместе с улучшенной копией — будут оба файла. Нажмите «Удалить» под кадром, чтобы убрать оригинал в карантин.":
+        "The original stays next to the improved copy — both files remain. Press “Delete” under the shot to move the original to quarantine.",
     "Автокоррекция": "Auto-correct",
     "Отменить": "Cancel",
     "Оригинал оставлен.": "Original kept.",
@@ -353,6 +373,18 @@ EN: dict[str, str] = {
     "Самые большие фото и документы (стоит глянуть вручную)":
         "Largest photos and documents (worth a manual look)",
     "Видео файлы": "Video files",
+    "Нажмите на превью или имя файла, чтобы открыть видео в браузере. Галочка отправляет видео в карантин.":
+        "Click the preview or file name to play the video in the browser. The checkbox sends the video to quarantine.",
+    "Все видео:": "All videos:",
+    "Смотреть": "Play",
+    "Видео": "Video",
+    "Закрыть": "Close",
+    "Открыть в новой вкладке": "Open in a new tab",
+    "Открыть в проигрывателе": "Open in the media player",
+    "Браузер не может воспроизвести этот формат. Откройте файл в проигрывателе.":
+        "The browser cannot play this format. Open the file in the media player.",
+    "Браузер не может воспроизвести этот файл. Откройте его в проигрывателе.":
+        "The browser cannot play this file. Open it in the media player.",
     "Кадр": "Frame",
     "Тип": "Type",
     "Категории и источники дат": "Categories and date sources",
@@ -395,6 +427,7 @@ EN: dict[str, str] = {
 
 ATTR_EN: dict[str, str] = {
     "Отчёт Photo Sorter": "Photo Sorter report",
+    "Остановить локальный сервер Photo Sorter": "Stop the local Photo Sorter server",
     "Введите УДАЛИТЬ": "Type DELETE",
     "Передать отмеченные файлы в раздел «Карантин» приложения":
         "Send marked files to the app’s Quarantine",
@@ -412,6 +445,8 @@ ATTR_EN: dict[str, str] = {
         "Improve the recommended shot and keep it instead of the rest",
     "Создать улучшенные копии для всех кадров серии; выбор оригинала или улучшенного — под каждым кадром":
         "Create improved copies for every shot in the burst; choose original or improved under each shot",
+    "Улучшить все кадры этого раздела. Оригиналы будут отмечены в карантин.":
+        "Improve all shots in this section. Originals will be marked for quarantine.",
     "Оставить все кадры этой серии": "Keep all shots in this burst",
     "Пометить на удаление все кадры серии, включая рекомендованный":
         "Mark all shots in the burst for removal, including the recommended one",
@@ -421,6 +456,12 @@ ATTR_EN: dict[str, str] = {
         "Mark only reliable candidates in this section",
     "Инвертировать выбор в этом разделе": "Invert selection in this section",
     "Снять все отметки в этом разделе": "Clear all marks in this section",
+    "Отметить все файлы этого раздела": "Mark all files in this section",
+    "Улучшить все поддерживаемые файлы этого раздела. Оригиналы будут отмечены в карантин.":
+        "Improve all supported files in this section. Originals will be marked for quarantine.",
+    "Отметить все видео": "Select all videos",
+    "Инвертировать выбор видео": "Invert video selection",
+    "Снять все отметки видео": "Clear all video marks",
     "Создать улучшенную копию, оригинал отметить в карантин":
         "Create an improved copy and mark the original for quarantine",
     "Отчёт ещё не создан. Сначала выполните анализ.":

@@ -19,7 +19,9 @@ jobs:
           python-version: "3.12"
       - name: Build Windows release
         shell: pwsh
-        run: ./packaging/build_windows.ps1 -Version "1.1.0"
+        run: |
+          $v = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { '1.1.2' }
+          ./packaging/build_windows.ps1 -Version $v
       - uses: actions/upload-artifact@v4
         with:
           name: windows-x64
@@ -37,7 +39,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y rpm
       - name: Build Linux release
-        run: VERSION=1.1.0 bash packaging/build_linux.sh
+        run: |
+          if [[ "$GITHUB_REF_NAME" == v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            VERSION=1.1.2
+          fi
+          VERSION="$VERSION" bash packaging/build_linux.sh
       - uses: actions/upload-artifact@v4
         with:
           name: linux-x64
