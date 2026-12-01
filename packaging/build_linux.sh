@@ -19,17 +19,26 @@ tar --owner=0 --group=0 --numeric-owner -czf "$TAR" -C "$ROOT/build" "$NAME"
 echo "Linux tar: $TAR"
 
 if command -v rpmbuild >/dev/null 2>&1; then
-    TOP="$ROOT/build/rpm"
-    rm -rf "$TOP"
-    mkdir -p "$TOP"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
-    cp "$TAR" "$TOP/SOURCES/"
-    sed "s/^Version:.*/Version: $VERSION/" packaging/rpm/photo-sorter.spec > "$TOP/SPECS/photo-sorter.spec"
-    rpmbuild -bb "$TOP/SPECS/photo-sorter.spec" --define "_topdir $TOP"
-    RPM=$(find "$TOP/RPMS" -name '*.rpm' -type f | head -n 1)
-    if [ -n "$RPM" ]; then
-        cp "$RPM" "$RELEASE/"
-        echo "RPM: $RELEASE/$(basename "$RPM")"
-    fi
+    build_rpm() {
+        local top="$1"; shift
+        rm -rf "$top"
+        mkdir -p "$top"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
+        cp "$TAR" "$top/SOURCES/"
+        sed "s/^Version:.*/Version: $VERSION/" \
+            "$ROOT/packaging/rpm/photo-sorter.spec" \
+            > "$top/SPECS/photo-sorter.spec"
+        rpmbuild -bb "$top/SPECS/photo-sorter.spec" --define "_topdir $top" "$@"
+        local rpm
+        rpm=$(find "$top/RPMS" -name '*.rpm' -type f | head -n 1)
+        if [ -n "$rpm" ]; then
+            cp "$rpm" "$RELEASE/"
+            echo "RPM: $RELEASE/$(basename "$rpm")"
+        fi
+    }
+    # Основной пакет (Fedora/openSUSE) и отдельный вариант для ALT Linux
+    # с зависимостями python3-module-*.
+    build_rpm "$ROOT/build/rpm"
+    build_rpm "$ROOT/build/rpm-alt" --define "alt_deps 1" --define "dist .alt"
 else
     echo "rpmbuild not found: RPM skipped (install rpm and rerun)" >&2
 fi

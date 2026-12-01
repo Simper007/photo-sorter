@@ -7,10 +7,48 @@ URL:            https://github.com/your-org/photo-sorter
 Source0:        PhotoSorter-%{version}-linux-x64.tar.gz
 BuildArch:      x86_64
 %global debug_package %{nil}
+
+# Имена зависимостей различаются в дистрибутивах. Для ALT Linux пакет
+# собирается с --define "alt_deps 1" --define "dist .alt"
+# (см. packaging/build_linux.sh). При сборке на самом ALT Linux достаточно
+# макроса altlinux или vendor == altlinux.
+%global is_alt 0
+%if 0%{?alt_deps}
+%global is_alt 1
+%endif
+%if 0%{?altlinux_deps}
+%global is_alt 1
+%endif
+%if 0%{?altlinux}
+%global is_alt 1
+%endif
+%if "%{?_vendor}" == "altlinux"
+%global is_alt 1
+%endif
+
+%if 0%{?suse_version}
+Requires:       python3 >= 3.10
+Requires:       python3-Pillow
+Requires:       python3-numpy
+Recommends:     python3-pillow-heif
+Recommends:     ffmpeg
+%else
+%if %{is_alt}
+Requires:       python3 >= 3.10
+Requires:       python3-module-Pillow
+Requires:       python3-module-numpy
+Recommends:     python3-module-pi-heif
+Recommends:     python3-module-pillow-heif
+Recommends:     ffmpeg
+%else
 Requires:       python3 >= 3.10
 Requires:       python3-pillow
 Requires:       python3-numpy
 Recommends:     python3-pillow-heif
+Recommends:     python3-imageio-ffmpeg
+Recommends:     ffmpeg
+%endif
+%endif
 
 %description
 Photo Sorter is a local browser application for reviewing a photo archive.
@@ -48,6 +86,8 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/icons/hicolor/512x512/apps/photo-sorter.png
 
 %changelog
+* Tue Dec 01 2026 Photo Sorter contributors - 1.1.2-2
+- Separate ALT Linux RPM with python3-module-* dependency names.
 * Thu Nov 26 2026 Photo Sorter contributors - 1.1.0-1
 - Text presets, auto quarantine, empty folders, permanent purge.
 - Artwork/text categories, photo enhancement, RU/EN UI.

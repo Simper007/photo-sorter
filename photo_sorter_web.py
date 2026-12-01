@@ -12,9 +12,11 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import mimetypes
 import os
+import shutil
 import string
 import subprocess
 import sys
@@ -82,11 +84,12 @@ ALLOWED_IMAGE = {
     ".heic", ".heif", ".avif", ".jxl",
 }
 VIDEO_TYPES = {
-    ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/x-m4v",
+    ".mp4": "video/mp4", ".mov": "video/quicktime", ".m4v": "video/mp4",
     ".3gp": "video/3gpp", ".3g2": "video/3gpp2", ".avi": "video/x-msvideo",
     ".mkv": "video/x-matroska", ".wmv": "video/x-ms-wmv",
     ".webm": "video/webm", ".mpg": "video/mpeg", ".mpeg": "video/mpeg",
 }
+VIDEO_CACHE_DIR = APP_DIR / "video_cache"
 
 
 def console(message: str = "") -> None:
@@ -465,6 +468,88 @@ class App:
 # HTTP-сервер
 # ---------------------------------------------------------------------------
 
+def _ffmpeg_exe() -> str | None:
+    """Ищет ffmpeg в системе или в пакете imageio-ffmpeg."""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return None
+
+
+_transcode_guard = threading.Lock()
+_transcode_locks: dict[str, threading.Lock] = {}
+
+
+def _video_cache_path(path: Path) -> Path:
+    try:
+        st = path.stat()
+        key_src = f"{path}|{st.st_size}|{st.st_mtime_ns}"
+    except OSError:
+        key_src = str(path)
+    key = hashlib.sha1(key_src.encode("utf-8", "ignore")).hexdigest()
+    return VIDEO_CACHE_DIR / f"{key}.mp4"
+
+
+def transcode_video(path: Path) -> Path | None:
+    """Готовит совместимый MP4 (H.264/AAC) для форматов, которые браузер не играет."""
+    exe = _ffmpeg_exe()
+    if not exe:
+        app_log("ffmpeg не найден: конвертация видео недоступна.")
+        return None
+    dest = _video_cache_path(path)
+    if dest.is_file() and dest.stat().st_size > 0:
+        return dest
+    with _transcode_guard:
+        lock = _transcode_locks.setdefault(str(dest), threading.Lock())
+    with lock:
+        if dest.is_file() and dest.stat().st_size > 0:
+            return dest
+        try:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            app_log(f"Не удалось создать папку кэша видео: {exc}")
+            return None
+        temp = dest.with_name(dest.name + f".{os.getpid()}.{threading.get_ident()}.tmp.mp4")
+        cmd = [
+            exe, "-hide_banner", "-loglevel", "error", "-y",
+            "-i", str(path),
+            "-map", "0:v:0?", "-map", "0:a:0?",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+            "-pix_fmt", "yuv420p",
+            "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            "-c:a", "aac", "-b:a", "128k",
+            "-movflags", "+faststart",
+            str(temp),
+        ]
+        try:
+            proc = subprocess.run(
+                cmd,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                timeout=3600,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            if proc.returncode != 0 or not temp.is_file() or temp.stat().st_size == 0:
+                err = (proc.stderr or b"").decode("utf-8", "ignore")[-800:]
+                app_log(f"ffmpeg не смог конвертировать {path}: {err}")
+                return None
+            os.replace(temp, dest)
+            return dest
+        except Exception as exc:  # noqa: BLE001
+            app_log(f"Ошибка конвертации видео {path}: {exc}")
+            return None
+        finally:
+            try:
+                if temp.is_file():
+                    temp.unlink()
+            except OSError:
+                pass
+
+
 class QuietThreadingHTTPServer(ThreadingHTTPServer):
     """Сервер, который не печатает шум от закрытых вкладок браузера."""
 
@@ -548,7 +633,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/image":
                 self._serve_image(parse_qs(parsed.query).get("path", [""])[0])
             elif path == "/video":
-                self._serve_video(parse_qs(parsed.query).get("path", [""])[0])
+                query = parse_qs(parsed.query)
+                self._serve_video(
+                    query.get("path", [""])[0],
+                    query.get("transcode", [""])[0].lower() in ("1", "true", "yes"),
+                )
             elif path.startswith("/report"):
                 self._serve_report(path)
             else:
@@ -581,7 +670,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         self._send(200, body, content_type, {"Cache-Control": "max-age=600"})
 
-    def _serve_video(self, raw_path: str) -> None:
+    def _serve_video(self, raw_path: str, transcode: bool = False) -> None:
         """Отдаёт видео с поддержкой Range, чтобы браузер мог его проигрывать."""
         if not raw_path:
             self._error("Не указан путь", 400)
@@ -597,6 +686,18 @@ class Handler(BaseHTTPRequestHandler):
         if ext not in VIDEO_EXT:
             self._error("Тип файла не разрешён", 403)
             return
+        display_name = path.name
+        if transcode:
+            converted = transcode_video(path)
+            if not converted:
+                self._error(
+                    "Не удалось подготовить видео для браузера. "
+                    "Установите ffmpeg или откройте файл в системном проигрывателе.",
+                    503,
+                )
+                return
+            path = converted
+            ext = ".mp4"
         try:
             size = path.stat().st_size
         except OSError as exc:
@@ -634,7 +735,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(length))
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Cache-Control", "max-age=600")
-        self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(path.name))
+        self.send_header("Content-Disposition", "inline; filename*=UTF-8''" + quote(display_name))
         if partial:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
@@ -856,6 +957,18 @@ class Handler(BaseHTTPRequestHandler):
             record = state.pop(key, None)
             if record:
                 self.app.save_enhancements(state)
+        if not isinstance(record, dict):
+            # Отчёт мог быть пересоздан: state пуст, но копия лежит рядом.
+            try:
+                candidates = sorted(
+                    source.parent.glob(source.stem + "_improved*.jpg"),
+                    key=lambda p: p.stat().st_mtime,
+                    reverse=True,
+                )
+                if candidates:
+                    record = {"source": str(source), "improved": str(candidates[0])}
+            except OSError:
+                pass
         if isinstance(record, dict):
             improved = Path(str(record.get("improved") or ""))
             try:
@@ -892,6 +1005,53 @@ class Handler(BaseHTTPRequestHandler):
                 for key in stale:
                     state.pop(key, None)
                 self.app.save_enhancements(state)
+            # Если отчёт пересоздали, state мог потеряться, хотя улучшенные копии
+            # лежат рядом с оригиналами. Находим их по имени файла.
+            try:
+                known = {os.path.normcase(str(item.get("source") or "")) for item in items}
+                report_dir = str(self.app.active_report_dir or "")
+                data_file = Path(report_dir) / "_report" / "data.json"
+                if report_dir and data_file.is_file():
+                    payload = json.loads(data_file.read_text(encoding="utf-8"))
+                    records = [
+                        rec for rec in (payload.get("records") or [])
+                        if rec.get("kind") != "video" and rec.get("path")
+                    ]
+                    by_dir: dict[Path, list[dict]] = {}
+                    for rec in records:
+                        by_dir.setdefault(Path(rec["path"]).parent, []).append(rec)
+                    import re as _re
+                    for folder, folder_records in by_dir.items():
+                        improved_map: dict[str, Path] = {}
+                        try:
+                            for cand in folder.glob("*_improved*.jpg"):
+                                base = _re.sub(r"_improved(?:_\d+)?$", "", cand.stem)
+                                current = improved_map.get(base)
+                                if current is None or cand.stat().st_mtime > current.stat().st_mtime:
+                                    improved_map[base] = cand
+                        except OSError:
+                            continue
+                        if not improved_map:
+                            continue
+                        for rec in folder_records:
+                            src = Path(rec["path"])
+                            key = os.path.normcase(str(src))
+                            if key in known:
+                                continue
+                            improved = improved_map.get(src.stem)
+                            if not improved or not improved.is_file():
+                                continue
+                            items.append({
+                                "source": str(src),
+                                "improved": str(improved),
+                                "name": improved.name,
+                                "url": media_url("image", improved),
+                                "mode": "auto",
+                                "inferred": True,
+                            })
+                            known.add(key)
+            except Exception:  # noqa: BLE001
+                pass
         self._json({"report_dir": self.app.active_report_dir, "items": items})
 
     def _api_report_activate(self, data: dict) -> None:

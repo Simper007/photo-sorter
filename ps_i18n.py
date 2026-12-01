@@ -372,9 +372,61 @@ EN: dict[str, str] = {
         "Largest files (worth a manual look)",
     "Самые большие фото и документы (стоит глянуть вручную)":
         "Largest photos and documents (worth a manual look)",
+    "Остальные фото": "Other photos",
+    "Здесь собраны все фото, которые не попали в другие разделы, отсортированные по размеру от большего к меньшему. Галочка отправляет файл в карантин, «Улучшить» создаёт рядом улучшенную копию с мягкой общей коррекцией. Для RAW улучшение недоступно.":
+        "All photos that did not land in other sections, sorted by size from largest to smallest. The checkbox sends a file to quarantine; “Improve” creates an improved copy next to it with gentle overall correction. Enhancement is unavailable for RAW.",
+    "Все фото:": "All photos:",
+    "Показывать:": "Show:",
+    "Показать ещё": "Show more",
+    "Назад": "Back",
+    "Вперёд": "Next",
+    "‹ Назад": "‹ Back",
+    "Вперёд ›": "Next ›",
+    "Показано {n} из {total}": "Showing {n} of {total}",
+    "Сравнение:": "Compare:",
+    "Оставить улучшенную": "Keep improved",
+    "Отменить улучшение": "Cancel enhancement",
+    "Оригинал будет отправлен в карантин — останется улучшенная копия.":
+        "The original will be sent to quarantine — the improved copy stays.",
+    "Удалить улучшенную копию и оставить оригинал.":
+        "Delete the improved copy and keep the original.",
+    "Отменить улучшение и оставить оригинал? Улучшенная копия будет удалена.":
+        "Cancel the enhancement and keep the original? The improved copy will be deleted.",
+    "Оригинал оставлен.": "Original kept.",
+    "Все": "All",
+    "Улучшить:": "Improve:",
+    "Предыдущее фото": "Previous photo",
+    "Следующее фото": "Next photo",
+    "Обычное": "Normal",
+    "Усилить": "Stronger",
+    "Улучшить всё (обычно)": "Improve all (normal)",
+    "Усилить всё": "Strengthen all",
+    "Обычное улучшение для снимков с небольшими дефектами":
+        "Normal enhancement for photos with minor defects",
+    "Более агрессивная резкость для сильно размытых снимков":
+        "Stronger sharpening for very blurry photos",
+    "Обычное улучшение для снимков с небольшими дефектами. Оригиналы будут отмечены в карантин.":
+        "Normal enhancement for photos with minor defects. Originals will be marked for quarantine.",
+    "Более агрессивная резкость для сильно размытых снимков. Оригиналы будут отмечены в карантин.":
+        "Stronger sharpening for very blurry photos. Originals will be marked for quarantine.",
     "Видео файлы": "Video files",
-    "Нажмите на превью или имя файла, чтобы открыть видео в браузере. Галочка отправляет видео в карантин.":
-        "Click the preview or file name to play the video in the browser. The checkbox sends the video to quarantine.",
+    "Нажмите на превью или имя файла, чтобы открыть видео в браузере. Если браузер не умеет воспроизводить формат, приложение автоматически готовит совместимую копию для просмотра. Галочка отправляет видео в карантин. Точные копии видео отмечены галочкой и помечены бейджем «точная копия».":
+        "Click the preview or file name to play the video in the browser. If the browser cannot play the format, the app automatically prepares a compatible copy for playback. The checkbox sends the video to quarantine. Exact video copies are pre-checked and marked with the “exact copy” badge.",
+    "Нажмите на превью или имя файла, чтобы открыть видео в браузере. Если браузер не умеет воспроизводить формат, приложение автоматически готовит совместимую копию для просмотра. Галочка отправляет видео в карантин.":
+        "Click the preview or file name to play the video in the browser. If the browser cannot play the format, the app automatically prepares a compatible copy for playback. The checkbox sends the video to quarantine.",
+    "точная копия": "exact copy",
+    "оригинал": "original",
+    "Формат не поддерживается браузером — готовлю совместимую копию для просмотра…":
+        "The browser does not support this format — preparing a compatible copy for playback…",
+    "Браузер не может воспроизвести этот файл. Нажмите «Открыть в проигрывателе» →":
+        "The browser cannot play this file. Press “Open in the media player” →",
+    "Оригинал и улучшенная копия рядом": "Original and improved copy side by side",
+    "Оригинал": "Original",
+    "Улучшенная копия": "Improved copy",
+    "Клик по миниатюре открывает оригинал; если улучшенная копия уже создана, она показана рядом.":
+        "Clicking a thumbnail opens the original; if an improved copy already exists, it is shown side by side.",
+    "Открыть оригинал": "Open original",
+    "Открыть улучшенную": "Open improved",
     "Все видео:": "All videos:",
     "Смотреть": "Play",
     "Видео": "Video",
@@ -464,6 +516,20 @@ ATTR_EN: dict[str, str] = {
     "Снять все отметки видео": "Clear all video marks",
     "Создать улучшенную копию, оригинал отметить в карантин":
         "Create an improved copy and mark the original for quarantine",
+    "Обычное улучшение для снимков с небольшими дефектами. Оригиналы будут отмечены в карантин.":
+        "Normal enhancement for photos with minor defects. Originals will be marked for quarantine.",
+    "Более агрессивная резкость для сильно размытых снимков. Оригиналы будут отмечены в карантин.":
+        "Stronger sharpening for very blurry photos. Originals will be marked for quarantine.",
+    "Обычное улучшение для снимков с небольшими дефектами":
+        "Normal enhancement for photos with minor defects",
+    "Более агрессивная резкость для сильно размытых снимков":
+        "Stronger sharpening for very blurry photos",
+    "Предыдущее фото": "Previous photo",
+    "Следующее фото": "Next photo",
+    "Предыдущая страница": "Previous page",
+    "Следующая страница": "Next page",
+    "Сколько фото показывать в этом разделе за раз":
+        "How many photos to show in this section at a time",
     "Отчёт ещё не создан. Сначала выполните анализ.":
         "The report has not been created yet. Run an analysis first.",
     "Сначала выполните анализ.": "Run an analysis first.",
@@ -535,6 +601,8 @@ RULES: list[tuple[str, str]] = [
     (r"(\d+) ТБ", r"\1 TB"),
     (r"^— (\d+) файл(?:\(ов\)|ов|а)? · (.+)$", r"— \1 file(s) · \2"),
     (r"^— (\d+) шт\. · (.+)$", r"— \1 pcs · \2"),
+    (r"^Показано (\d+)[–-](\d+) из (\d+)$", r"Showing \1–\2 of \3"),
+    (r"^Показано (\d+) из (\d+)$", r"Showing \1 of \2"),
     (r"^(\d+) из (\d+)$", r"\1 of \2"),
 ]
 

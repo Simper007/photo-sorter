@@ -8,6 +8,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import shutil
 import subprocess
 from collections import defaultdict
@@ -54,6 +55,13 @@ button.primary{background:var(--accent);color:#08211d;border-color:var(--accent)
 grid-template-areas:"pick thumb name date size dims conf keep act";
 gap:10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line)}
 .row:hover{background:rgba(255,255,255,.025)}
+.row.page-hidden{display:none}
+.pager{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 16px;
+padding:8px 10px;border:1px solid var(--line);border-radius:9px;background:var(--panel2)}
+.pager[hidden]{display:none}
+.page-links{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+.page-link{min-width:32px;padding:4px 8px}
+.page-link.active{background:var(--accent);border-color:var(--accent);color:#08201d;font-weight:700}
 .c-pick{grid-area:pick}.c-thumb{grid-area:thumb}.c-name{grid-area:name}.c-date{grid-area:date}
 .c-size{grid-area:size}.c-dims{grid-area:dims}.c-conf{grid-area:conf}.c-keep{grid-area:keep}
 .c-act{grid-area:act}
@@ -86,6 +94,36 @@ width:min(1100px,96vw);max-height:94vh;display:flex;flex-direction:column;overfl
 .video-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .video-foot .small{flex:1;min-width:200px}
 .video-open{margin-top:4px}
+.video-foot .small{line-height:1.4}
+#videoHint.alert{color:#fbbf24;font-weight:700;font-size:14px;background:rgba(251,191,36,.12);
+border:1px solid rgba(251,191,36,.55);border-radius:8px;padding:8px 10px}
+#videoExternal.attention{border-color:var(--warn);color:#fde68a;background:rgba(251,191,36,.16);
+box-shadow:0 0 0 2px rgba(251,191,36,.28);animation:ps-pulse 1.4s ease-in-out infinite}
+@keyframes ps-pulse{0%,100%{box-shadow:0 0 0 2px rgba(251,191,36,.22)}50%{box-shadow:0 0 0 5px rgba(251,191,36,.42)}}
+.c-act.act-pair{display:flex;flex-direction:column;gap:4px}
+.c-act.act-pair .act-enhance{width:100%}
+.photo-modal{position:fixed;inset:0;z-index:70;background:rgba(4,7,11,.9);
+display:flex;align-items:center;justify-content:center;padding:16px}
+.photo-modal.hidden{display:none}
+.photo-box{background:var(--panel);border:1px solid var(--line);border-radius:14px;
+width:min(1500px,97vw);max-height:96vh;display:flex;flex-direction:column;overflow:hidden}
+.photo-head{display:flex;gap:10px;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line)}
+.photo-head b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.photo-head .small.err{color:var(--danger);font-weight:600}
+.photo-body{display:grid;grid-template-columns:1fr;gap:10px;padding:12px;overflow:auto;background:#080b0f}
+.photo-body.comparing{grid-template-columns:1fr 1fr}
+.photo-pane{margin:0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.photo-pane[hidden]{display:none}
+.photo-pane img{max-width:100%;max-height:74vh;object-fit:contain;border-radius:8px;background:#000}
+.photo-pane figcaption{font-size:12px;color:var(--muted)}
+.photo-pane.original figcaption{color:#93c5fd}
+.photo-pane.improved figcaption{color:#7dd3fc}
+.photo-nav{min-width:38px;font-size:18px;line-height:1;padding:6px 10px}
+.photo-actions{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.photo-actions:empty{display:none}
+.photo-actions .label{font-size:12px;color:var(--muted)}
+.photo-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
+.photo-foot .small{flex:1;min-width:180px}
 .ph .noimg{height:130px;display:flex;align-items:center;justify-content:center;color:#475569;font-size:11px}
 .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fname small{display:block;color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
@@ -181,6 +219,7 @@ footer{color:var(--muted);font-size:12px;padding:26px 28px;max-width:1500px;marg
 
 JS = """
 const PS_LANG = new URLSearchParams(location.search).get('lang') === 'en' ? 'en' : 'ru';
+const PS_ENHANCED = new Map();
 document.documentElement.lang = PS_LANG;
 PS_I18N_ENABLED = (PS_LANG === 'en');
 function reportTranslate(){
@@ -204,6 +243,102 @@ function updateCount(){
   updateScopeCounts();
   refreshEnhNotes();
   scheduleSave();
+}
+let remainingPageSize=30;
+let remainingPage=1;
+function remainingRows(){
+  const holder=document.getElementById('remainingRows');
+  return holder?[...holder.children]:[];
+}
+function remainingWindow(total,size,page){
+  if(size<=0) return {start:0,end:total,pages:1,page:1};
+  const pages=Math.max(1,Math.ceil(total/size));
+  page=Math.min(Math.max(1,page),pages);
+  const start=(page-1)*size;
+  return {start:start,end:Math.min(total,start+size),pages:pages,page:page};
+}
+function remainingPageList(pages,page){
+  if(pages<=9){
+    return Array.from({length:pages},(_,i)=>i+1);
+  }
+  const items=[1];
+  const from=Math.max(2,page-2);
+  const to=Math.min(pages-1,page+2);
+  if(from>2) items.push('…');
+  for(let i=from;i<=to;i++) items.push(i);
+  if(to<pages-1) items.push('…');
+  items.push(pages);
+  return items;
+}
+function renderRemainingPager(total,size,start,end,pages,page){
+  const links=document.getElementById('remainingPageLinks');
+  if(links){
+    links.innerHTML='';
+    remainingPageList(pages,page).forEach(item=>{
+      if(item==='…'){
+        const dots=document.createElement('span');
+        dots.className='small';
+        dots.textContent='…';
+        links.appendChild(dots);
+        return;
+      }
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='tiny page-link'+(item===page?' active':'');
+      btn.textContent=String(item);
+      btn.disabled=item===page;
+      btn.onclick=()=>setRemainingPage(item);
+      links.appendChild(btn);
+    });
+  }
+  const count=document.getElementById('remainingCount');
+  if(count){
+    count.textContent=(size<=0||total===0)
+      ? psTranslate('Показано '+total+' из '+total)
+      : psTranslate('Показано '+(start+1)+'–'+end+' из '+total);
+  }
+  const pager=document.getElementById('remainingPager');
+  if(pager) pager.hidden=total===0||(size>0&&total<=size);
+  const more=document.getElementById('remainingMoreBtn');
+  if(more) more.hidden=size<=0||page>=pages;
+  const prev=document.getElementById('remainingPrev');
+  if(prev) prev.disabled=page<=1;
+  const next=document.getElementById('remainingNext');
+  if(next) next.disabled=page>=pages;
+}
+function applyRemainingPagination(){
+  const rows=remainingRows();
+  const total=rows.length;
+  const win=remainingWindow(total,remainingPageSize,remainingPage);
+  remainingPage=win.page;
+  rows.forEach((row,idx)=>{
+    row.classList.toggle('page-hidden', idx<win.start||idx>=win.end);
+  });
+  renderRemainingPager(total,remainingPageSize,win.start,win.end,win.pages,win.page);
+}
+function updateRemainingUi(){
+  applyRemainingPagination();
+}
+function setRemainingPage(page){
+  remainingPage=Math.max(1,Number(page)||1);
+  applyRemainingPagination();
+  const holder=document.getElementById('remainingRows');
+  if(holder&&holder.scrollIntoView) holder.scrollIntoView({block:'start'});
+  updateScopeCounts();
+}
+function remainingPageStep(delta){
+  const total=remainingRows().length;
+  const win=remainingWindow(total,remainingPageSize,remainingPage+delta);
+  setRemainingPage(win.page);
+}
+function showMoreRemaining(){
+  remainingPageStep(1);
+}
+function setRemainingPageSize(value){
+  remainingPageSize=Math.max(0,Number(value)||0);
+  remainingPage=1;
+  applyRemainingPagination();
+  updateScopeCounts();
 }
 function cardVisual(card){
   const cb=card.querySelector('input.pick');
@@ -298,15 +433,22 @@ function refreshEnhNotes(){
   });
 }
 function markRowEnhanced(row, data){
-  const btn=row.querySelector('.act-enhance');
+  const btns=[...row.querySelectorAll('.act-enhance')];
   const cb=row.querySelector('input.pick');
   row.dataset.enhanced='1';
-  if(btn){
+  row.dataset.enhancedUrl=enhUrl(data);
+  if(cb) PS_ENHANCED.set(normPath(cb.dataset.path), row.dataset.enhancedUrl);
+  btns.forEach((btn, idx)=>{
     if(!btn.dataset.originalLabel) btn.dataset.originalLabel=btn.dataset.label||btn.textContent;
-    btn.textContent=psTranslate('Отменить');
-    btn.dataset.enhanced='1';
-    btn.disabled=false;
-  }
+    if(idx===0){
+      btn.textContent=psTranslate('Отменить');
+      btn.dataset.enhanced='1';
+      btn.disabled=false;
+      btn.style.display='';
+    }else{
+      btn.style.display='none';
+    }
+  });
   setEnhStatus(row.querySelector('.enh-status'), data,
     cb&&cb.checked
       ? 'Оригинал отмечен в карантин — останется улучшенная копия.'
@@ -314,13 +456,17 @@ function markRowEnhanced(row, data){
   refreshEnhNotes();
 }
 function resetRowEnhanced(row, note){
-  const btn=row.querySelector('.act-enhance');
+  const btns=[...row.querySelectorAll('.act-enhance')];
+  const cb=row.querySelector('input.pick');
   delete row.dataset.enhanced;
-  if(btn){
+  delete row.dataset.enhancedUrl;
+  if(cb) PS_ENHANCED.delete(normPath(cb.dataset.path));
+  btns.forEach(btn=>{
     btn.textContent=psTranslate(btn.dataset.originalLabel||btn.dataset.label||'Улучшить');
     delete btn.dataset.enhanced;
     btn.disabled=false;
-  }
+    btn.style.display='';
+  });
   const st=row.querySelector('.enh-status');
   if(st){ st.classList.remove('ok'); st.textContent=note?psTranslate(note):''; }
 }
@@ -328,6 +474,8 @@ function markCardEnhanced(card, data, selectOriginal){
   const btn=card.querySelector('.enh-btn');
   const cb=card.querySelector('input.pick');
   card.dataset.enhanced='1';
+  card.dataset.enhancedUrl=enhUrl(data);
+  if(cb) PS_ENHANCED.set(normPath(cb.dataset.path), card.dataset.enhancedUrl);
   if(btn){ btn.dataset.enhanced='1'; btn.textContent=psTranslate('Отменить'); btn.disabled=false; }
   if(selectOriginal && cb) setPickChecked(cb, true);
   setEnhStatus(card.querySelector('.card-enh'), data,
@@ -340,6 +488,8 @@ function resetCardEnhanced(card, note){
   const btn=card.querySelector('.enh-btn');
   const cb=card.querySelector('input.pick');
   delete card.dataset.enhanced;
+  delete card.dataset.enhancedUrl;
+  if(cb) PS_ENHANCED.delete(normPath(cb.dataset.path));
   if(btn){ delete btn.dataset.enhanced; btn.textContent=psTranslate('Улучшить'); btn.disabled=false; }
   if(cb) setPickChecked(cb, false);
   const st=card.querySelector('.card-enh');
@@ -475,6 +625,14 @@ async function loadEnhancements(){
       byPath.get(key).push(cb);
     });
     (data.items||[]).forEach(item=>{
+      PS_ENHANCED.set(normPath(item.source), item.url||'');
+      if(item.inferred){
+        (byPath.get(normPath(item.source))||[]).forEach(cb=>{
+          const host=cb.closest('.row,.ph');
+          if(host) host.dataset.enhancedUrl=item.url||'';
+        });
+        return;
+      }
       (byPath.get(normPath(item.source))||[]).forEach(cb=>{
         const row=cb.closest('.row');
         if(row){ markRowEnhanced(row,item); return; }
@@ -482,16 +640,32 @@ async function loadEnhancements(){
         if(card) markCardEnhanced(card,item,false);
       });
     });
+    const modal=document.getElementById('photoModal');
+    if(modal&&!modal.classList.contains('hidden')&&photoIndex>=0){
+      photoSeq.forEach(e=>{
+        e.enhancedUrl=e.host.dataset.enhancedUrl||PS_ENHANCED.get(normPath(e.path))||'';
+      });
+      showPhotoAt(photoIndex);
+    }
   }catch(e){ /* отчёт открыт без приложения */ }
 }
-const VIDEO_MIME={mp4:'video/mp4',m4v:'video/x-m4v',mov:'video/quicktime',
+const VIDEO_MIME={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',
   webm:'video/webm',ogv:'video/ogg',mpg:'video/mpeg',mpeg:'video/mpeg',
-  '3gp':'video/3gpp','3g2':'video/3gpp2'};
+  '3gp':'video/3gpp','3g2':'video/3gpp2',avi:'video/x-msvideo',
+  mkv:'video/x-matroska',wmv:'video/x-ms-wmv'};
 let currentVideo={path:'',name:'',href:''};
-function videoHttpUrl(path){
+function videoHttpUrl(path, transcode){
   if(location.protocol!=='http:'&&location.protocol!=='https:') return '';
   const normalized=String(path).replace(/\\\\/g,'/');
-  return '/video?path='+encodeURIComponent(normalized);
+  return '/video?path='+encodeURIComponent(normalized)+(transcode?'&transcode=1':'');
+}
+function setVideoHint(text, alert){
+  const hint=document.getElementById('videoHint');
+  if(!hint) return;
+  hint.textContent=text?psTranslate(text):'';
+  hint.classList.toggle('alert', !!alert);
+  const btn=document.getElementById('videoExternal');
+  if(btn) btn.classList.toggle('attention', !!alert);
 }
 function playVideo(ev, el){
   if(ev) ev.preventDefault();
@@ -504,18 +678,14 @@ function playVideo(ev, el){
   };
   const modal=document.getElementById('videoModal');
   const video=document.getElementById('videoPlayer');
-  const hint=document.getElementById('videoHint');
   const title=document.getElementById('videoTitle');
   const link=document.getElementById('videoDownload');
   if(!modal||!video) return true;
   title.textContent=currentVideo.name;
-  hint.textContent='';
+  video.dataset.path=path;
+  video.dataset.transcoded='0';
+  setVideoHint('', false);
   const src=videoHttpUrl(path)||currentVideo.href;
-  const ext=(currentVideo.name.split('.').pop()||'').toLowerCase();
-  const mime=VIDEO_MIME[ext]||'';
-  if(mime && video.canPlayType(mime)===''){
-    hint.textContent=psTranslate('Браузер не может воспроизвести этот формат. Откройте файл в проигрывателе.');
-  }
   video.src=src;
   if(link){ link.href=src; link.textContent=psTranslate('Открыть в новой вкладке'); }
   modal.classList.remove('hidden');
@@ -523,12 +693,31 @@ function playVideo(ev, el){
   const p=video.play(); if(p&&p.catch) p.catch(()=>{});
   return false;
 }
+function tryTranscode(){
+  const video=document.getElementById('videoPlayer');
+  if(!video||!currentVideo.path) return false;
+  if(video.dataset.transcoded==='1') return false;
+  const src=videoHttpUrl(currentVideo.path, true);
+  if(!src) return false;
+  video.dataset.transcoded='1';
+  setVideoHint('Формат не поддерживается браузером — готовлю совместимую копию для просмотра…', false);
+  video.src=src;
+  video.load();
+  const p=video.play(); if(p&&p.catch) p.catch(()=>{});
+  return true;
+}
+function videoFailed(){
+  const video=document.getElementById('videoPlayer');
+  if(video&&video.dataset.transcoded!=='1'&&tryTranscode()) return;
+  setVideoHint('Браузер не может воспроизвести этот файл. Нажмите «Открыть в проигрывателе» →', true);
+}
 function closeVideo(){
   const modal=document.getElementById('videoModal');
   const video=document.getElementById('videoPlayer');
   if(video){ video.pause(); video.removeAttribute('src'); video.load(); }
   if(modal) modal.classList.add('hidden');
-  document.body.style.overflow='';
+  const photo=document.getElementById('photoModal');
+  if(!photo||photo.classList.contains('hidden')) document.body.style.overflow='';
 }
 function openVideoExternal(){
   if(!currentVideo.path) return;
@@ -542,6 +731,235 @@ function openVideoExternal(){
     fallback();
   }
 }
+let currentPhoto={path:'',href:'',enhancedUrl:'',host:null};
+let photoSeq=[];
+let photoIndex=-1;
+function photoHttpUrl(path){
+  if(location.protocol!=='http:'&&location.protocol!=='https:') return '';
+  return '/image?path='+encodeURIComponent(String(path).replace(/\\\\/g,'/'));
+}
+function photoHosts(){
+  return [...document.querySelectorAll('.ph,.row')].filter(el=>{
+    if(el.classList.contains('video')||el.classList.contains('head')) return false;
+    if(el.querySelector('.video-preview')) return false;
+    const cb=el.querySelector('input.pick');
+    if(!cb||!cb.dataset.path) return false;
+    if(el.offsetParent===null) return false;
+    return true;
+  });
+}
+function buildPhotoSequence(host){
+  photoSeq=photoHosts().map(el=>{
+    const cb=el.querySelector('input.pick');
+    const link=el.querySelector('.c-name a');
+    return {
+      host:el,
+      path:(el.dataset.path||cb.dataset.path||''),
+      href:link?link.href:'',
+      enhancedUrl:el.dataset.enhancedUrl||PS_ENHANCED.get(normPath(cb.dataset.path))||''
+    };
+  }).filter(item=>item.path);
+  photoIndex=photoSeq.findIndex(item=>item.host===host);
+  if(photoIndex<0){
+    const first=photoSeq.findIndex(item=>item.path===currentPhoto.path);
+    photoIndex=first;
+  }
+}
+function isImprovedPath(path){
+  return /_improved(?:_\\d+)?\\.[a-z0-9]+$/i.test(String(path));
+}
+function setPhotoHint(text, isError){
+  const hint=document.getElementById('photoCompare');
+  if(!hint) return;
+  hint.textContent=text?psTranslate(text):'';
+  hint.classList.toggle('err', !!isError);
+}
+function renderPhotoActions(){
+  const actions=document.getElementById('photoEnhanceActions');
+  if(!actions) return;
+  actions.innerHTML='';
+  if(currentPhoto.enhancedUrl){
+    const label=document.createElement('span');
+    label.className='label';
+    label.textContent=psTranslate('Сравнение:');
+    actions.appendChild(label);
+    const keep=document.createElement('button');
+    keep.type='button';
+    keep.className='tiny';
+    keep.textContent=psTranslate('Оставить улучшенную');
+    keep.title=psTranslate('Оригинал будет отправлен в карантин — останется улучшенная копия.');
+    keep.onclick=()=>keepImprovedFromViewer();
+    actions.appendChild(keep);
+    const cancel=document.createElement('button');
+    cancel.type='button';
+    cancel.className='tiny danger';
+    cancel.textContent=psTranslate('Отменить улучшение');
+    cancel.title=psTranslate('Удалить улучшенную копию и оставить оригинал.');
+    cancel.onclick=()=>cancelImprovementFromViewer(cancel);
+    actions.appendChild(cancel);
+    return;
+  }
+  if(isImprovedPath(currentPhoto.path)) return;
+  const host=currentPhoto.host;
+  const buttons=host?[...host.querySelectorAll('.act-enhance,.enh-btn')]
+    .filter(b=>b.style.display!=='none'):[];
+  if(buttons.length){
+    const label=document.createElement('span');
+    label.className='label';
+    label.textContent=psTranslate('Улучшить:');
+    actions.appendChild(label);
+    buttons.forEach(srcBtn=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='tiny';
+      btn.textContent=psTranslate(srcBtn.dataset.label||srcBtn.textContent.trim());
+      btn.onclick=()=>enhanceFromViewer(srcBtn.dataset.mode||'mild', btn);
+      actions.appendChild(btn);
+    });
+  }
+}
+function keepImprovedFromViewer(){
+  if(!currentPhoto.host) return;
+  const cb=currentPhoto.host.querySelector('input.pick');
+  if(!cb) return;
+  setPickChecked(cb, true);
+  if(cb.dataset.group) updateGroup(cb.dataset.group);
+  updateCount();
+  setPhotoHint('Оригинал будет отправлен в карантин — останется улучшенная копия.', false);
+}
+async function cancelImprovementFromViewer(btn){
+  if(!currentPhoto.host) return;
+  const host=currentPhoto.host;
+  const cb=host.querySelector('input.pick');
+  if(!cb) return;
+  btn.disabled=true;
+  await cancelEnhance(cb, ()=>{
+    if(host.classList.contains('ph')){
+      resetCardEnhanced(host, 'Оригинал оставлен.');
+    }else{
+      resetRowEnhanced(host, 'Оригинал оставлен.');
+      setPickChecked(cb, false);
+      if(cb.dataset.group) updateGroup(cb.dataset.group);
+      updateCount();
+    }
+    PS_ENHANCED.delete(normPath(currentPhoto.path));
+    const entry=photoSeq[photoIndex];
+    if(entry) entry.enhancedUrl='';
+    currentPhoto.enhancedUrl='';
+    updateRemainingUi();
+    showPhotoAt(photoIndex);
+  });
+}
+function showPhotoAt(index){
+  if(!photoSeq.length){ return; }
+  if(index<0) index=0;
+  if(index>=photoSeq.length) index=photoSeq.length-1;
+  photoIndex=index;
+  const item=photoSeq[index];
+  currentPhoto={path:item.path, href:item.href||'', enhancedUrl:item.enhancedUrl||'', host:item.host};
+  const title=document.getElementById('photoTitle');
+  const body=document.getElementById('photoBody');
+  const orig=document.getElementById('photoOriginal');
+  const improved=document.getElementById('photoImproved');
+  const improvedPane=document.getElementById('photoImprovedPane');
+  const origLink=document.getElementById('photoOriginalLink');
+  const impLink=document.getElementById('photoImprovedLink');
+  const src=photoHttpUrl(currentPhoto.path)||currentPhoto.href||'';
+  if(title) title.textContent=String(currentPhoto.path).split(/[\\\\/]/).pop()+' ('+(index+1)+'/'+photoSeq.length+')';
+  if(orig) orig.src=src;
+  if(origLink) origLink.href=src;
+  const showImproved=!!currentPhoto.enhancedUrl;
+  if(improvedPane) improvedPane.hidden=!showImproved;
+  if(body) body.classList.toggle('comparing', showImproved);
+  if(improved){
+    if(showImproved) improved.src=currentPhoto.enhancedUrl;
+    else improved.removeAttribute('src');
+  }
+  if(impLink){
+    impLink.href=currentPhoto.enhancedUrl||'#';
+    impLink.style.display=showImproved?'':'none';
+  }
+  setPhotoHint(showImproved?'Оригинал и улучшенная копия рядом':'', false);
+  renderPhotoActions();
+}
+function openPhoto(path, enhancedUrl, href, host){
+  const modal=document.getElementById('photoModal');
+  if(!modal) return;
+  currentPhoto={path:path, href:href||'', enhancedUrl:enhancedUrl||PS_ENHANCED.get(normPath(path))||'', host:host||null};
+  buildPhotoSequence(host||null);
+  if(photoIndex<0){
+    const entry=photoSeq.find(e=>e.path===path);
+    if(entry){
+      entry.enhancedUrl=currentPhoto.enhancedUrl;
+      photoIndex=photoSeq.indexOf(entry);
+    }
+  }
+  if(photoIndex<0){
+    photoSeq.unshift({host:host||null, path:path, href:href||'', enhancedUrl:currentPhoto.enhancedUrl});
+    photoIndex=0;
+  }
+  showPhotoAt(photoIndex);
+  modal.classList.remove('hidden');
+  document.body.style.overflow='hidden';
+}
+function photoStep(dir){
+  if(photoIndex<0||!photoSeq.length) return;
+  const next=(photoIndex+dir+photoSeq.length)%photoSeq.length;
+  showPhotoAt(next);
+}
+async function enhanceFromViewer(mode, btn){
+  if(!currentPhoto.host) return;
+  const host=currentPhoto.host;
+  const cb=host.querySelector('input.pick');
+  if(!cb) return;
+  const old=btn.textContent;
+  btn.disabled=true;
+  btn.textContent=psTranslate('Улучшаю…');
+  try{
+    const data=await callEnhance(currentPhoto.path, mode);
+    setPickChecked(cb, true);
+    if(host.classList.contains('ph')) markCardEnhanced(host, data, true);
+    else markRowEnhanced(host, data);
+    if(cb.dataset.group) updateGroup(cb.dataset.group);
+    updateCount();
+    const url=enhUrl(data);
+    currentPhoto.enhancedUrl=url;
+    const entry=photoSeq[photoIndex];
+    if(entry) entry.enhancedUrl=url;
+    updateRemainingUi();
+    showPhotoAt(photoIndex);
+  }catch(e){
+    btn.disabled=false;
+    btn.textContent=old;
+    setPhotoHint('Не удалось: '+e.message, true);
+  }
+}
+function closePhoto(){
+  const modal=document.getElementById('photoModal');
+  const orig=document.getElementById('photoOriginal');
+  const improved=document.getElementById('photoImproved');
+  if(orig) orig.removeAttribute('src');
+  if(improved) improved.removeAttribute('src');
+  if(modal) modal.classList.add('hidden');
+  photoSeq=[];
+  photoIndex=-1;
+  currentPhoto={path:'',href:'',enhancedUrl:'',host:null};
+  const video=document.getElementById('videoModal');
+  if(!video||video.classList.contains('hidden')) document.body.style.overflow='';
+}
+document.addEventListener('click',e=>{
+  const img=e.target.closest('img');
+  if(!img) return;
+  if(img.closest('.photo-modal')||img.closest('.video-preview')||img.closest('.row.video')) return;
+  const host=img.closest('.ph,.row');
+  if(!host) return;
+  const cb=host.querySelector('input.pick');
+  const path=host.dataset.path||(cb&&cb.dataset.path)||'';
+  if(!path) return;
+  e.preventDefault();
+  const link=img.closest('a')||host.querySelector('.c-name a');
+  openPhoto(path, host.dataset.enhancedUrl||'', link?link.href:'', host);
+});
 function download(name, text, type){
   const blob=new Blob([text],{type:type||'text/plain;charset=utf-8'});
   const a=document.createElement('a');
@@ -765,16 +1183,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const video=document.getElementById('videoPlayer');
   if(video){
     video.addEventListener('error',()=>{
-      const hint=document.getElementById('videoHint');
       const modal=document.getElementById('videoModal');
-      if(hint&&modal&&!modal.classList.contains('hidden')){
-        hint.textContent=psTranslate('Браузер не может воспроизвести этот файл. Откройте его в проигрывателе.');
-      }
+      if(modal&&!modal.classList.contains('hidden')) videoFailed();
     });
-    const clearHint=()=>{
-      const hint=document.getElementById('videoHint');
-      if(hint) hint.textContent='';
-    };
+    const clearHint=()=>setVideoHint('', false);
     video.addEventListener('loadeddata',clearHint);
     video.addEventListener('playing',clearHint);
   }
@@ -782,8 +1194,26 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(modal){
     modal.addEventListener('click',e=>{ if(e.target===modal) closeVideo(); });
   }
-  document.addEventListener('keydown',e=>{ if(e.key==='Escape') closeVideo(); });
+  const photoModal=document.getElementById('photoModal');
+  if(photoModal){
+    photoModal.addEventListener('click',e=>{ if(e.target===photoModal) closePhoto(); });
+  }
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){
+      closeVideo();
+      closePhoto();
+      return;
+    }
+    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return;
+    const photoModal=document.getElementById('photoModal');
+    if(!photoModal||photoModal.classList.contains('hidden')) return;
+    const tag=(e.target&&e.target.tagName)||'';
+    if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
+    e.preventDefault();
+    photoStep(e.key==='ArrowLeft'?-1:1);
+  });
   reportTranslate();
+  applyRemainingPagination();
   restoreSelection().then(()=>loadEnhancements());
 });
 """
@@ -958,11 +1388,13 @@ ENHANCE_EXT = {
 
 
 def _can_enhance(rec) -> bool:
-    return str(rec.get("ext") or "").lower() in ENHANCE_EXT
+    if str(rec.get("ext") or "").lower() not in ENHANCE_EXT:
+        return False
+    return not re.search(r"_improved(?:_\d+)?$", Path(str(rec.get("name") or "")).stem, re.I)
 
 
-def _top_files(records: list[dict], thumbs: dict[str, str], limit: int = 30) -> str:
-    items = sorted(records, key=lambda r: r.get("size") or 0, reverse=True)[:limit]
+def _top_file_rows(records: list[dict], thumbs: dict[str, str]) -> list[str]:
+    items = sorted(records, key=lambda r: r.get("size") or 0, reverse=True)
     rows = []
     for rec in items:
         path = rec["path"]
@@ -972,7 +1404,7 @@ def _top_files(records: list[dict], thumbs: dict[str, str], limit: int = 30) -> 
         if _can_enhance(rec):
             action = (
                 '<div class="c-act"><button type="button" class="act-enhance" '
-                'data-label="Улучшить" onclick="enhanceRow(this,\'mild\')" '
+                'data-label="Улучшить" data-mode="mild" onclick="enhanceRow(this,\'mild\')" '
                 'title="Создать улучшенную копию, оригинал отметить в карантин">'
                 'Улучшить</button><div class="enh-status"></div></div>'
             )
@@ -989,11 +1421,20 @@ def _top_files(records: list[dict], thumbs: dict[str, str], limit: int = 30) -> 
             f'<div class="c-date">{_fmt_date(rec.get("date"))}</div>'
             f'{action}</div>'
         )
+    return rows
+
+
+def _top_files(records: list[dict], thumbs: dict[str, str], limit: int = 0) -> str:
+    rows = _top_file_rows(records, thumbs)
+    if limit > 0:
+        rows = rows[:limit]
     return "".join(rows)
 
 
-def _video_files(records: list[dict], thumbs: dict[str, str], limit: int = 1000) -> str:
+def _video_files(records: list[dict], thumbs: dict[str, str], limit: int = 1000,
+                 copies: dict[str, dict] | None = None) -> str:
     items = sorted(records, key=lambda r: r.get("size") or 0, reverse=True)[:limit]
+    copies = copies or {}
     rows = []
     for rec in items:
         path = rec["path"]
@@ -1001,17 +1442,25 @@ def _video_files(records: list[dict], thumbs: dict[str, str], limit: int = 1000)
         safe_path = html.escape(path, quote=True)
         safe_name = html.escape(rec["name"], quote=True)
         preview = _img_tag(rec, thumbs)
+        info = copies.get(path)
+        checked = " checked" if info and not info.get("best") else ""
+        copy_badge = ""
+        if info:
+            copy_badge = (
+                '<span class="badge high">точная копия</span>' if not info.get("best")
+                else '<span class="badge keep">оригинал</span>'
+            )
         rows.append(
             '<div class="row video">'
             f'<input type="checkbox" class="pick c-pick" data-path="{safe_path}" '
-            f'data-reason="manual" data-conf="high" data-size="{int(rec.get("size") or 0)}">'
+            f'data-reason="manual" data-conf="high" data-size="{int(rec.get("size") or 0)}"{checked}>'
             f'<div class="c-thumb"><a class="video-preview" href="{uri}" '
             f'data-video="{safe_path}" data-name="{safe_name}" '
             f'onclick="return playVideo(event,this)">{preview}'
             '<span class="play">▶</span></a></div>'
             f'<div class="fname c-name"><a href="{uri}" data-video="{safe_path}" '
             f'data-name="{safe_name}" onclick="return playVideo(event,this)">'
-            f'{html.escape(rec["name"])}</a>'
+            f'{html.escape(rec["name"])}</a> {copy_badge}'
             f'<small>{html.escape(rec.get("rel") or "")}</small>'
             f'<button type="button" class="tiny video-open" data-video="{safe_path}" '
             f'data-name="{safe_name}" onclick="return playVideo(event,this)">Смотреть</button>'
@@ -1068,15 +1517,26 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
         if not items:
             continue
         size_sum = sum(i["size"] for i in items)
-        section_modes = {"blurry": "sharpen", "dark": "dark",
-                         "overexposed": "overexposed", "artwork": "mild",
-                         "text_photo": "mild", "tiny": "auto"}
+        section_modes = {"dark": "dark", "overexposed": "overexposed",
+                         "artwork": "mild", "text_photo": "mild", "tiny": "auto"}
         section_mode = section_modes.get(reason)
-        enhance_button = (
-            f'<button type="button" class="tiny" onclick="enhanceSection(this,\'{section_mode}\')" '
-            f'title="Улучшить все кадры этого раздела. Оригиналы будут отмечены в карантин.">'
-            f'Улучшить всё</button>'
-        ) if section_mode else ""
+        if reason == "blurry":
+            enhance_button = (
+                '<button type="button" class="tiny" onclick="enhanceSection(this,\'mild\')" '
+                'title="Обычное улучшение для снимков с небольшими дефектами. Оригиналы будут отмечены в карантин.">'
+                'Улучшить всё (обычно)</button>'
+                '<button type="button" class="tiny" onclick="enhanceSection(this,\'sharpen\')" '
+                'title="Более агрессивная резкость для сильно размытых снимков. Оригиналы будут отмечены в карантин.">'
+                'Усилить всё</button>'
+            )
+        elif section_mode:
+            enhance_button = (
+                f'<button type="button" class="tiny" onclick="enhanceSection(this,\'{section_mode}\')" '
+                f'title="Улучшить все кадры этого раздела. Оригиналы будут отмечены в карантин.">'
+                f'Улучшить всё</button>'
+            )
+        else:
+            enhance_button = ""
         cand_html.append(
             f'<div class="cand-block" data-scope-root data-reason="{reason}">'
             f'<div class="section-tools">'
@@ -1110,19 +1570,30 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
                 if src else '<div class="thumb empty">нет</div>'
             )
             action_html = '<div class="c-act"></div>'
-            if item["reason"] in ("blurry", "dark", "overexposed", "artwork",
-                                  "text_photo", "tiny"):
-                mode = ("sharpen" if item["reason"] == "blurry"
-                        else "dark" if item["reason"] == "dark"
+            can_enh = _can_enhance(rec_by_path.get(item["path"]) or {})
+            if item["reason"] == "blurry" and can_enh:
+                action_html = (
+                    '<div class="c-act act-pair">'
+                    '<button type="button" class="act-enhance" data-label="Обычное" data-mode="mild" '
+                    'onclick="enhanceRow(this,\'mild\')" '
+                    'title="Обычное улучшение для снимков с небольшими дефектами">Обычное</button>'
+                    '<button type="button" class="act-enhance" data-label="Усилить" data-mode="sharpen" '
+                    'onclick="enhanceRow(this,\'sharpen\')" '
+                    'title="Более агрессивная резкость для сильно размытых снимков">Усилить</button>'
+                    '<div class="enh-status"></div></div>'
+                )
+            elif can_enh and item["reason"] in ("dark", "overexposed", "artwork",
+                                                "text_photo", "tiny"):
+                mode = ("dark" if item["reason"] == "dark"
                         else "overexposed" if item["reason"] == "overexposed"
                         else "auto" if item["reason"] == "tiny"
                         else "mild")
-                label = {"sharpen": "Улучшить", "dark": "Осветлить",
+                label = {"dark": "Осветлить",
                          "overexposed": "Исправить", "auto": "Улучшить",
                          "mild": "Улучшить"}[mode]
                 action_html = (
                     f'<div class="c-act"><button type="button" class="act-enhance" '
-                    f'data-label="{label}" onclick="enhanceRow(this,\'{mode}\')" '
+                    f'data-label="{label}" data-mode="{mode}" onclick="enhanceRow(this,\'{mode}\')" '
                     f'title="Создать улучшенную копию, оригинал отметить в карантин">'
                     f'{label}</button><div class="enh-status"></div></div>'
                 )
@@ -1171,6 +1642,26 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
                 f'<img loading="lazy" src="{html.escape(src)}" alt="">'
                 if src else '<div class="noimg">нет превью</div>'
             )
+            is_video = rec.get("kind") == "video"
+            safe_path = html.escape(path, quote=True)
+            safe_name = html.escape(rec["name"], quote=True)
+            if is_video:
+                preview_link = (
+                    f'<a class="video-preview" href="{html.escape(Path(path).as_uri())}" '
+                    f'data-video="{safe_path}" data-name="{safe_name}" '
+                    f'onclick="return playVideo(event,this)">{preview}'
+                    '<span class="play">▶</span></a>'
+                )
+                extra_btn = (
+                    f'<button type="button" class="tiny" data-video="{safe_path}" '
+                    f'data-name="{safe_name}" onclick="return playVideo(event,this)">Смотреть</button>'
+                )
+            else:
+                preview_link = f'<a href="{html.escape(Path(path).as_uri())}">{preview}</a>'
+                extra_btn = (
+                    '<button type="button" class="enh-btn" data-mode="mild" '
+                    'data-label="Улучшить" onclick="enhanceCard(this)">Улучшить</button>'
+                ) if _can_enhance(rec) else ""
             checked = "" if is_best else " checked"
             reco = ('<span class="reco">рекомендуем оставить</span>'
                     if is_best else "")
@@ -1181,11 +1672,11 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
                              f'{html.escape(rel)}</span>')
             cards_in.append(
                 f'<div class="ph {"keep" if is_best else "drop"}" '
-                f'data-group="{gid}" data-path="{html.escape(path, quote=True)}" '
+                f'data-group="{gid}" data-path="{safe_path}" '
                 f'data-best="{1 if is_best else 0}">'
-                f'<a href="{html.escape(Path(path).as_uri())}">{preview}</a>'
+                f'{preview_link}'
                 f'<div class="cap">'
-                f'<b title="{html.escape(rec["name"], quote=True)}">{html.escape(rec["name"])}</b>'
+                f'<b title="{safe_name}">{html.escape(rec["name"])}</b>'
                 f'<span class="meta-line">{_fmt_date(rec.get("date"))} · '
                 f'{human_size(rec.get("size"))} · {_fmt_dims(rec)}</span>'
                 f'{path_line}'
@@ -1195,12 +1686,11 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
                 f'onclick="setCard(this,\'keep\')">Оставить</button>'
                 f'<button type="button" class="drop-btn {"" if is_best else "active"}" '
                 f'onclick="setCard(this,\'drop\')">Удалить</button>'
-                f'<button type="button" class="enh-btn" data-mode="mild" '
-                f'data-label="Улучшить" onclick="enhanceCard(this)">Улучшить</button>'
+                f'{extra_btn}'
                 f'</div>'
                 f'<div class="card-enh small"></div>'
                 f'<input type="checkbox" class="pick group-pick" hidden '
-                f'data-path="{html.escape(path, quote=True)}" data-reason="{reason}" '
+                f'data-path="{safe_path}" data-reason="{reason}" '
                 f'data-conf="{confidence}" data-size="{int(rec.get("size") or 0)}" '
                 f'data-group="{gid}" data-best="{1 if is_best else 0}"{checked}>'
                 f'</div></div>'
@@ -1255,15 +1745,50 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
         key=lambda r: r.get("size") or 0,
         reverse=True,
     )
-    large_records = [r for r in records if r.get("kind") != "video"]
+    # «Остальные фото»: всё, что не попало в группы дублей/серий,
+    # в разделы кандидатов и в видео. Сортируем по размеру от большего.
+    grouped_paths = {
+        path for group in analysis["groups"] for path in group.get("members", [])
+    }
+    candidate_paths = {s["path"] for s in suggestions}
+    large_records = sorted(
+        [
+            r for r in records
+            if r.get("kind") != "video"
+            and r["path"] not in grouped_paths
+            and r["path"] not in candidate_paths
+        ],
+        key=lambda r: r.get("size") or 0,
+        reverse=True,
+    )
+    # «Остальные фото» показываем страницами: сначала 30, остальное — по ссылкам.
+    remaining_rows = "".join(_top_file_rows(large_records, thumbs))
+    # Точные копии видео: отмечаем лишние копии, чтобы их было проще убрать.
+    video_copies: dict[str, dict] = {}
+    for group in analysis["groups"]:
+        if group.get("reason") != "exact_duplicate":
+            continue
+        members = [rec_by_path[p] for p in group.get("members", []) if p in rec_by_path]
+        if len(members) < 2 or not all(r.get("kind") == "video" for r in members):
+            continue
+        for rec in members:
+            video_copies[rec["path"]] = {
+                "group": group["id"],
+                "best": rec["path"] == group["best"],
+            }
     video_section = ""
     if video_records:
+        dup_note = (
+            ' Точные копии видео отмечены галочкой и помечены бейджем «точная копия».'
+            if any(not info.get("best") for info in video_copies.values()) else ''
+        )
         video_section = (
             '<section id="videos" data-scope-root><h2 style="margin-top:0">Видео файлы '
             f'<span class="small">— {len(video_records)} шт. · '
             f'{human_size(sum(r.get("size") or 0 for r in video_records))}</span></h2>'
             '<div class="small">Нажмите на превью или имя файла, чтобы открыть видео в браузере. '
-            'Галочка отправляет видео в карантин.</div>'
+            'Если браузер не умеет воспроизводить формат, приложение автоматически готовит '
+            f'совместимую копию для просмотра. Галочка отправляет видео в карантин.{dup_note}</div>'
             '<div class="section-tools">'
             '<span class="label">Все видео:</span>'
             '<button type="button" class="tiny" onclick="setScope(this,\'all\')" '
@@ -1280,7 +1805,7 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
             '<div class="c-thumb">Превью</div><div class="c-name">Файл</div>'
             '<div class="c-size">Размер</div><div class="c-kind">Тип</div>'
             '<div class="c-date">Дата</div></div>'
-            f'{_video_files(video_records, thumbs, limit=1000)}</section>'
+            f'{_video_files(video_records, thumbs, limit=1000, copies=video_copies)}</section>'
         )
 
     out_dir_note = str(args.out)
@@ -1360,11 +1885,14 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
   <code>python photo_sorter.py quarantine --report-dir "{html.escape(out_dir_note)}" --dest "D:\\Фото_карантин" --list delete_list.txt --apply</code></div>
 </section>
 <section data-scope-root>
-  <h2 style="margin-top:0">Самые большие фото и документы (стоит глянуть вручную)</h2>
-  <div class="small">Галочка отправляет файл в карантин, «Улучшить» создаёт рядом
-  улучшенную копию с мягкой общей коррекцией. Для RAW и видео улучшение недоступно.</div>
+  <h2 style="margin-top:0">Остальные фото
+  <span class="small">— {len(large_records)} шт. · {human_size(sum(r.get("size") or 0 for r in large_records))}</span></h2>
+  <div class="small">Здесь собраны все фото, которые не попали в другие разделы,
+  отсортированные по размеру от большего к меньшему. Галочка отправляет файл
+  в карантин, «Улучшить» создаёт рядом улучшенную копию с мягкой общей коррекцией.
+  Для RAW улучшение недоступно.</div>
   <div class="section-tools">
-    <span class="label">Все файлы:</span>
+    <span class="label">Все фото:</span>
     <button type="button" class="tiny" onclick="setScope(this,'all')"
       title="Отметить все файлы этого раздела">Выбрать всё</button>
     <button type="button" class="tiny" onclick="setScope(this,'high')"
@@ -1375,13 +1903,30 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
       title="Снять все отметки в этом разделе">Снять всё</button>
     <button type="button" class="tiny" onclick="enhanceSection(this,'mild')"
       title="Улучшить все поддерживаемые файлы этого раздела. Оригиналы будут отмечены в карантин.">Улучшить всё</button>
+    <span class="label" style="margin-left:8px">Показывать:</span>
+    <select id="remainingPageSize" class="tiny" onchange="setRemainingPageSize(this.value)"
+      title="Сколько фото показывать в этом разделе за раз">
+      <option value="30" selected>30</option>
+      <option value="60">60</option>
+      <option value="120">120</option>
+      <option value="0">Все</option>
+    </select>
     <span class="scope-count">Ничего не выбрано</span>
   </div>
   <div class="row head large"><div class="c-pick"></div><div class="c-thumb">Превью</div>
   <div class="c-name">Файл</div><div class="c-size">Размер</div>
   <div class="c-dims">Кадр</div><div class="c-kind">Тип</div>
   <div class="c-date">Дата</div><div class="c-act">Улучшение</div></div>
-  {_top_files(large_records, thumbs)}
+  <div id="remainingRows" data-total="{len(large_records)}">{remaining_rows}</div>
+  <div class="pager" id="remainingPager"{' hidden' if len(large_records) <= 30 else ''}>
+    <button type="button" class="tiny" id="remainingPrev" onclick="remainingPageStep(-1)"
+      title="Предыдущая страница">‹ Назад</button>
+    <span class="page-links" id="remainingPageLinks"></span>
+    <button type="button" class="tiny" id="remainingNext" onclick="remainingPageStep(1)"
+      title="Следующая страница">Вперёд ›</button>
+    <button type="button" class="tiny" id="remainingMoreBtn" onclick="showMoreRemaining()">Показать ещё</button>
+    <span class="small" id="remainingCount">Показано 0 из {len(large_records)}</span>
+  </div>
 </section>
 {video_section}
 <section>
@@ -1407,8 +1952,36 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
     <div class="video-foot">
       <span class="small" id="videoHint"></span>
       <a id="videoDownload" href="#" target="_blank" rel="noopener">Открыть в новой вкладке</a>
-      <button type="button" onclick="openVideoExternal()">Открыть в проигрывателе</button>
+      <button type="button" id="videoExternal" onclick="openVideoExternal()">Открыть в проигрывателе</button>
       <button type="button" onclick="closeVideo()">Закрыть</button>
+    </div>
+  </div>
+</div>
+<div class="photo-modal hidden" id="photoModal" role="dialog" aria-modal="true">
+  <div class="photo-box">
+    <div class="photo-head">
+      <button type="button" class="photo-nav" onclick="photoStep(-1)" title="Предыдущее фото">‹</button>
+      <button type="button" class="photo-nav" onclick="photoStep(1)" title="Следующее фото">›</button>
+      <b id="photoTitle">Фото</b>
+      <span class="small" id="photoCompare"></span>
+      <button type="button" onclick="closePhoto()">Закрыть</button>
+    </div>
+    <div class="photo-body" id="photoBody">
+      <figure class="photo-pane original">
+        <img id="photoOriginal" alt="Оригинал">
+        <figcaption>Оригинал</figcaption>
+      </figure>
+      <figure class="photo-pane improved" id="photoImprovedPane" hidden>
+        <img id="photoImproved" alt="Улучшенная копия">
+        <figcaption>Улучшенная копия</figcaption>
+      </figure>
+    </div>
+    <div class="photo-foot">
+      <span class="small">Клик по миниатюре открывает оригинал; если улучшенная копия уже создана, она показана рядом.</span>
+      <div class="photo-actions" id="photoEnhanceActions"></div>
+      <a id="photoOriginalLink" href="#" target="_blank" rel="noopener">Открыть оригинал</a>
+      <a id="photoImprovedLink" href="#" target="_blank" rel="noopener">Открыть улучшенную</a>
+      <button type="button" onclick="closePhoto()">Закрыть</button>
     </div>
   </div>
 </div>

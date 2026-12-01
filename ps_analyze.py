@@ -25,7 +25,14 @@ try:
     pillow_heif.register_heif_opener()
     HEIF_OK = True
 except Exception:
-    HEIF_OK = False
+    try:
+        # В ALT Linux пакет называется python3-module-pi-heif.
+        import pi_heif
+
+        pi_heif.register_heif_opener()
+        HEIF_OK = True
+    except Exception:
+        HEIF_OK = False
 
 try:
     import numpy as np

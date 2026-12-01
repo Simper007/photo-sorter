@@ -7,13 +7,17 @@ from PyInstaller.utils.hooks import collect_all
 
 ROOT = Path(SPECPATH).resolve().parent
 heif_datas, heif_binaries, heif_hidden = collect_all("pillow_heif")
+try:
+    ffmpeg_datas, ffmpeg_binaries, ffmpeg_hidden = collect_all("imageio_ffmpeg")
+except Exception:
+    ffmpeg_datas, ffmpeg_binaries, ffmpeg_hidden = [], [], []
 
 a = Analysis(
     [str(ROOT / "photo_sorter_web.py")],
     pathex=[str(ROOT)],
-    binaries=heif_binaries,
-    datas=heif_datas,
-    hiddenimports=heif_hidden + ["numpy", "PIL", "PIL.Image", "PIL.ImageOps"],
+    binaries=heif_binaries + ffmpeg_binaries,
+    datas=heif_datas + ffmpeg_datas,
+    hiddenimports=heif_hidden + ffmpeg_hidden + ["numpy", "PIL", "PIL.Image", "PIL.ImageOps"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
