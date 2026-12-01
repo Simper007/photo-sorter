@@ -86,6 +86,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/icons/hicolor/512x512/apps/photo-sorter.png
 
 %changelog
+* Tue Dec 01 2026 Photo Sorter contributors - 1.1.3-1
+- Photo viewer compare actions, paged remaining photos, video dedupe.
+- ALT Linux RPM variant with python3-module-* dependencies.
 * Tue Dec 01 2026 Photo Sorter contributors - 1.1.2-2
 - Separate ALT Linux RPM with python3-module-* dependency names.
 * Thu Nov 26 2026 Photo Sorter contributors - 1.1.0-1

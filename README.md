@@ -71,7 +71,7 @@ Photo Sorter помогает разобрать большой фотоархи
 
 ### Windows x64
 
-Готовый архив: `PhotoSorter-1.1.2-windows-x64.zip`.
+Готовый архив: `PhotoSorter-1.1.3-windows-x64.zip`.
 
 1. Распакуйте архив в любую папку.
 2. Запустите `PhotoSorter.exe`.
@@ -83,29 +83,29 @@ Photo Sorter помогает разобрать большой фотоархи
 
 ### Linux x64
 
-Готовый архив: `PhotoSorter-1.1.2-linux-x64.tar.gz`.
+Готовый архив: `PhotoSorter-1.1.3-linux-x64.tar.gz`.
 
 ```bash
-tar -xzf PhotoSorter-1.1.2-linux-x64.tar.gz
-cd PhotoSorter-1.1.2
+tar -xzf PhotoSorter-1.1.3-linux-x64.tar.gz
+cd PhotoSorter-1.1.3
 ./photo-sorter
 ```
 
 RPM-пакеты собраны в двух вариантах — с именами зависимостей,
 принятыми в разных дистрибутивах. Оба собраны без GPG-подписи:
 
-- `photo-sorter-1.1.2-1.alt.x86_64.rpm` — ALT Linux
+- `photo-sorter-1.1.3-1.alt.x86_64.rpm` — ALT Linux
   (`python3-module-Pillow`, `python3-module-numpy`);
-- `photo-sorter-1.1.2-1.x86_64.rpm` — Fedora и совместимые
+- `photo-sorter-1.1.3-1.x86_64.rpm` — Fedora и совместимые
   RPM-дистрибутивы (`python3-pillow`, `python3-numpy`).
 
 ```bash
 # ALT Linux 11.4
-sudo apt-get install ./photo-sorter-1.1.2-1.alt.x86_64.rpm
+sudo apt-get install ./photo-sorter-1.1.3-1.alt.x86_64.rpm
 photo-sorter
 
 # Fedora: подпись не проверяется
-sudo dnf install --nogpgcheck ./photo-sorter-1.1.2-1.x86_64.rpm
+sudo dnf install --nogpgcheck ./photo-sorter-1.1.3-1.x86_64.rpm
 ```
 
 RPM устанавливает приложение в `/opt/photo-sorter`, ярлык — в
