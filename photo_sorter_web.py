@@ -196,12 +196,37 @@ def open_in_os(target) -> None:
         webbrowser.open(path.as_uri())
 
 
-def auto_quarantine_dir(root) -> str:
-    """Карантин по умолчанию — рядом с архивом: <архив>_карантин."""
+def folder_suffix(lang: str, ru: str, en: str) -> str:
+    return en if str(lang or "").lower().startswith("en") else ru
+
+
+def default_report_dir(root, lang: str = "ru") -> str:
+    """Отчёт по умолчанию — рядом с архивом: <архив>_отчет (EN: _report)."""
     path = Path(root).expanduser().resolve()
+    suffix = folder_suffix(lang, "_отчет", "_report")
+    if path.name:
+        return str(path.with_name(path.name + suffix))
+    return str(path / suffix)
+
+
+def auto_quarantine_dir(root, lang: str = "ru") -> str:
+    """Карантин по умолчанию — рядом с архивом: <архив>_карантин (EN: _quarantine)."""
+    path = Path(root).expanduser().resolve()
+    suffix = folder_suffix(lang, "_карантин", "_quarantine")
     if path.parent == path:
-        return str(path / "_карантин")
-    return str(path.parent / f"{path.name}_карантин")
+        return str(path / suffix)
+    return str(path.parent / f"{path.name}{suffix}")
+
+
+def is_auto_quarantine_dir(value, root) -> bool:
+    """Похоже ли значение на автоматически подставленный карантин (любой язык)."""
+    if not value or not root:
+        return False
+    current = os.path.normcase(str(Path(value).expanduser()))
+    return any(
+        current == os.path.normcase(auto_quarantine_dir(root, lang))
+        for lang in ("ru", "en")
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1158,10 +1183,9 @@ class Handler(BaseHTTPRequestHandler):
         if not root:
             raise ValueError("Укажите папку с фотографиями.")
         if not out:
-            # Как и в интерфейсе: отчёт рядом с папкой фото, <имя>_отчет.
-            base = Path(root).expanduser()
-            out = (str(base.with_name(base.name + "_отчет"))
-                   if base.name else str(base / "_отчет"))
+            # Как и в интерфейсе: отчёт рядом с папкой фото, <имя>_отчет
+            # (для английского интерфейса — <имя>_report).
+            out = default_report_dir(root, self.app.settings.get("lang") or "ru")
 
         def int_value(key, fallback):
             try:
@@ -1190,11 +1214,12 @@ class Handler(BaseHTTPRequestHandler):
         }
 
         with self.app.lock:
+            lang = self.app.settings.get("lang") or "ru"
             old_source = str(self.app.settings.get("source") or "")
             current_q = str(self.app.settings.get("quarantine_dir") or "")
-            old_auto = auto_quarantine_dir(old_source) if old_source else ""
-            auto_q = auto_quarantine_dir(root)
-            if not current_q or (old_auto and Path(current_q) == Path(old_auto)):
+            old_auto = bool(old_source) and is_auto_quarantine_dir(current_q, old_source)
+            auto_q = auto_quarantine_dir(root, lang)
+            if not current_q or old_auto:
                 new_q = auto_q
             else:
                 new_q = current_q
@@ -2094,13 +2119,16 @@ function setSelectNumber(id, value){
   } else if(best !== null) el.value = best;
 }
 
+function reportSuffix(){
+  return LANG === 'en' ? '_report' : '_отчет';
+}
 function defaultReportDir(source){
   const src=String(source||'').trim().replace(/[\\\/]+$/,'');
   if(!src) return '';
   const match=src.match(/^(.*)[\\\/]([^\\\/]+)$/);
   if(!match) return '';
   const sep=src.lastIndexOf('/')>src.lastIndexOf('\\')?'/':'\\';
-  return match[1]+sep+match[2]+'_отчет';
+  return match[1]+sep+match[2]+reportSuffix();
 }
 function isAutoReport(source, report){
   const s=String(source||'').trim().replace(/[\\\/]+$/,'');

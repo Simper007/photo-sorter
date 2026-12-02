@@ -36,7 +36,7 @@ EN: dict[str, str] = {
     "Отчёт и миниатюры будут сохранены здесь. Папка отчёта не должна находиться внутри папки с фотографиями.":
         "The report and thumbnails will be saved here. The report folder must not be inside the photos folder.",
     "Отчёт и миниатюры сохраняются здесь. Папка отчёта подставляется автоматически как «имя папки с фото» + _отчет, рядом с папкой фотографий; её можно изменить. Внутри папки с фотографиями отчёт хранить нельзя.":
-        "The report and thumbnails are stored here. The report folder is filled automatically as the photo folder name + _отчет, next to the photo folder; you can change it. The report must not be inside the photos folder.",
+        "The report and thumbnails are stored here. The report folder is filled automatically as the photo folder name + _report, next to the photo folder; you can change it. The report must not be inside the photos folder.",
     "Дополнительные настройки": "Advanced settings",
     "Все фотографии анализируются полностью. Эти настройки влияют только на то, какие кадры попадут в список кандидатов.":
         "All photos are analyzed. These settings only affect which shots become candidates.",
@@ -497,6 +497,7 @@ EN: dict[str, str] = {
 
 ATTR_EN: dict[str, str] = {
     "Отчёт Photo Sorter": "Photo Sorter report",
+    "C:\\Users\\...\\Фото_отчет": "C:\\Users\\...\\Photo_report",
     "Остановить локальный сервер Photo Sorter": "Stop the local Photo Sorter server",
     "Введите УДАЛИТЬ": "Type DELETE",
     "Передать отмеченные файлы в раздел «Карантин» приложения":
