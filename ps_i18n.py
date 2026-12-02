@@ -35,6 +35,8 @@ EN: dict[str, str] = {
     "Папка для отчёта": "Report folder",
     "Отчёт и миниатюры будут сохранены здесь. Папка отчёта не должна находиться внутри папки с фотографиями.":
         "The report and thumbnails will be saved here. The report folder must not be inside the photos folder.",
+    "Отчёт и миниатюры сохраняются здесь. Папка отчёта подставляется автоматически как «имя папки с фото» + _отчет, рядом с папкой фотографий; её можно изменить. Внутри папки с фотографиями отчёт хранить нельзя.":
+        "The report and thumbnails are stored here. The report folder is filled automatically as the photo folder name + _отчет, next to the photo folder; you can change it. The report must not be inside the photos folder.",
     "Дополнительные настройки": "Advanced settings",
     "Все фотографии анализируются полностью. Эти настройки влияют только на то, какие кадры попадут в список кандидатов.":
         "All photos are analyzed. These settings only affect which shots become candidates.",

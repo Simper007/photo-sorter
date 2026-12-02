@@ -1155,8 +1155,13 @@ class Handler(BaseHTTPRequestHandler):
     def _api_scan(self, data: dict) -> None:
         root = str(data.get("root") or "").strip()
         out = str(data.get("out") or "").strip()
-        if not root or not out:
-            raise ValueError("Укажите папку с фотографиями и папку для отчёта.")
+        if not root:
+            raise ValueError("Укажите папку с фотографиями.")
+        if not out:
+            # Как и в интерфейсе: отчёт рядом с папкой фото, <имя>_отчет.
+            base = Path(root).expanduser()
+            out = (str(base.with_name(base.name + "_отчет"))
+                   if base.name else str(base / "_отчет"))
 
         def int_value(key, fallback):
             try:
@@ -1711,12 +1716,14 @@ animation:fade .15s ease}
         </div>
         <label for="scanOut">Папка для отчёта</label>
         <div class="path-row">
-          <input type="text" id="scanOut" placeholder="C:\Users\...\Фото_разбор" autocomplete="off">
+          <input type="text" id="scanOut" placeholder="C:\Users\...\Фото_отчет" autocomplete="off">
           <button type="button" data-pick="scanOut" data-mode="dir">Обзор…</button>
         </div>
         <span></span>
-        <span class="hint">Отчёт и миниатюры будут сохранены здесь. Папка отчёта
-        не должна находиться внутри папки с фотографиями.</span>
+        <span class="hint">Отчёт и миниатюры сохраняются здесь. Папка отчёта
+        подставляется автоматически как «имя папки с фото» + _отчет, рядом
+        с папкой фотографий; её можно изменить. Внутри папки с фотографиями
+        отчёт хранить нельзя.</span>
       </div>
 
       <details class="advanced">
@@ -2087,6 +2094,40 @@ function setSelectNumber(id, value){
   } else if(best !== null) el.value = best;
 }
 
+function defaultReportDir(source){
+  const src=String(source||'').trim().replace(/[\\\/]+$/,'');
+  if(!src) return '';
+  const match=src.match(/^(.*)[\\\/]([^\\\/]+)$/);
+  if(!match) return '';
+  const sep=src.lastIndexOf('/')>src.lastIndexOf('\\')?'/':'\\';
+  return match[1]+sep+match[2]+'_отчет';
+}
+function isAutoReport(source, report){
+  const s=String(source||'').trim().replace(/[\\\/]+$/,'');
+  const r=String(report||'').trim().replace(/[\\\/]+$/,'');
+  if(!s||!r) return false;
+  if(r===defaultReportDir(s)) return true;
+  const ms=s.match(/^(.*)[\\\/]([^\\\/]+)$/);
+  const mr=r.match(/^(.*)[\\\/]([^\\\/]+)$/);
+  if(!ms||!mr||mr[1]!==ms[1]||mr[2].indexOf(ms[2])!==0) return false;
+  const tail=mr[2].slice(ms[2].length).toLowerCase();
+  return ['_отчет','_отчёт','_отчеты','_разбор','_report'].includes(tail);
+}
+function autoFillReportDir(){
+  const rootEl=$('#scanRoot');
+  const outEl=$('#scanOut');
+  if(!rootEl||!outEl) return;
+  const auto=outEl.dataset.auto==='1';
+  if(outEl.value.trim() && !auto) return;
+  const value=defaultReportDir(rootEl.value);
+  if(value){
+    outEl.value=value;
+    outEl.dataset.auto='1';
+  }else if(auto){
+    outEl.value='';
+    delete outEl.dataset.auto;
+  }
+}
 function fillForm(s){
   if(!s) return;
   if(!localStorage.getItem('ps_lang') && s.lang){
@@ -2097,6 +2138,11 @@ function fillForm(s){
   document.documentElement.lang = LANG;
   $('#scanRoot').value = s.source || '';
   $('#scanOut').value = s.report_dir || '';
+  if(s.report_dir && isAutoReport(s.source, s.report_dir)){
+    $('#scanOut').dataset.auto = '1';
+  }else{
+    delete $('#scanOut').dataset.auto;
+  }
   setSelectNumber('scanJobs', s.jobs ?? 8);
   setSelectNumber('scanNear', s.near_dup_distance ?? 6);
   setSelectNumber('scanBlur', s.blur_threshold ?? '');
@@ -2247,6 +2293,7 @@ async function poll(initial){
 
   if(initial){
     fillForm(st.settings);
+    autoFillReportDir();
     applyReport(st.active_report, false);
     updateRecentManifests(st.recent_manifests);
     if(st.settings && st.settings.report_dir){
@@ -2750,6 +2797,12 @@ function wire(){
     const el = $('#' + id);
     if(el) el.addEventListener('input', invalidatePreviews);
   });
+  const scanRootEl = $('#scanRoot');
+  if(scanRootEl) scanRootEl.addEventListener('input', autoFillReportDir);
+  const scanOutEl = $('#scanOut');
+  if(scanOutEl){
+    scanOutEl.addEventListener('input', () => { delete scanOutEl.dataset.auto; });
+  }
   ['sortRoot', 'sortDest'].forEach(id => {
     const el = $('#' + id);
     if(el) el.addEventListener('input', invalidatePreviews);
@@ -2803,13 +2856,11 @@ function wire(){
   $('#pickCancel').onclick = closePicker;
   $('#pickChoose').onclick = () => {
     if(!pickerTarget) return;
-    $('#' + pickerTarget).value = pickerCurrent;
     const target = pickerTarget;
+    $('#' + target).value = pickerCurrent;
     closePicker();
-    if(target === 'scanRoot' && !$('#scanOut').value.trim()){
-      const parent = pickerCurrent.replace(/[\\\/]+$/, '').split(/[\\\/]/).slice(0, -1).join('\\');
-      if(parent) $('#scanOut').value = parent + '\\Фото_разбор';
-    }
+    if(target === 'scanRoot') autoFillReportDir();
+    if(target === 'scanOut') delete $('#scanOut').dataset.auto;
     invalidatePreviews();
   };
   $('#pickList').addEventListener('click', e => {
@@ -2860,6 +2911,7 @@ async function openPath(path){
     const st = await fetchState();
     ST = st;
     fillForm(st.settings);
+    autoFillReportDir();
     updateSelectionUI(st.selection);
     updateRecentManifests(st.recent_manifests);
     applyReport(st.active_report, false);
