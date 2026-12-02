@@ -144,6 +144,111 @@ def save_json(path: Path, data) -> None:
         pass
 
 
+def _windows_pictures_dir() -> str:
+    """Стандартная папка изображений Windows (учитывает локализацию и OneDrive)."""
+    try:
+        import ctypes
+        import uuid
+
+        class _GUID(ctypes.Structure):
+            _fields_ = [
+                ("Data1", ctypes.c_uint32),
+                ("Data2", ctypes.c_uint16),
+                ("Data3", ctypes.c_uint16),
+                ("Data4", ctypes.c_ubyte * 8),
+            ]
+
+        # FOLDERID_Pictures
+        guid = _GUID.from_buffer_copy(
+            uuid.UUID("33e28130-4e1e-4676-835a-98395c3bc3bb").bytes_le
+        )
+        ptr = ctypes.c_void_p()
+        shell32 = ctypes.windll.shell32
+        shell32.SHGetKnownFolderPath.argtypes = [
+            ctypes.POINTER(_GUID), ctypes.c_uint32,
+            ctypes.c_void_p, ctypes.POINTER(ctypes.c_void_p),
+        ]
+        shell32.SHGetKnownFolderPath.restype = ctypes.c_long
+        if shell32.SHGetKnownFolderPath(
+            ctypes.byref(guid), 0, None, ctypes.byref(ptr)
+        ) == 0 and ptr.value:
+            try:
+                value = ctypes.wstring_at(ptr.value)
+            finally:
+                ole32 = ctypes.windll.ole32
+                ole32.CoTaskMemFree.argtypes = [ctypes.c_void_p]
+                ole32.CoTaskMemFree.restype = None
+                ole32.CoTaskMemFree(ptr)
+            if value:
+                return value
+    except Exception:
+        pass
+    try:
+        import winreg
+
+        with winreg.OpenKey(
+            winreg.HKEY_CURRENT_USER,
+            r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders",
+        ) as key:
+            value, _ = winreg.QueryValueEx(key, "My Pictures")
+        if value:
+            return os.path.expandvars(str(value))
+    except Exception:
+        pass
+    return ""
+
+
+def _xdg_pictures_dir() -> str:
+    """Папка изображений из XDG (Linux): $XDG_PICTURES_DIR или user-dirs.dirs."""
+    raw = os.environ.get("XDG_PICTURES_DIR")
+    if raw:
+        return raw
+    config_home = os.environ.get("XDG_CONFIG_HOME")
+    base = Path(config_home) if config_home else Path.home() / ".config"
+    try:
+        lines = (base / "user-dirs.dirs").read_text(
+            encoding="utf-8", errors="replace"
+        ).splitlines()
+    except OSError:
+        return ""
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        if key.strip() != "XDG_PICTURES_DIR":
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in "'\"":
+            value = value[1:-1]
+        home = str(Path.home())
+        value = value.replace("${HOME}", home).replace("$HOME", home)
+        return os.path.expandvars(value)
+    return ""
+
+
+def default_pictures_dir() -> str:
+    """Стандартная папка изображений пользователя, если она существует."""
+    candidates: list[str] = []
+    if os.name == "nt":
+        candidates.append(_windows_pictures_dir())
+    else:
+        candidates.append(_xdg_pictures_dir())
+        candidates.append(str(Path.home() / "Pictures"))
+        candidates.append(str(Path.home() / "Изображения"))
+    home = Path.home().resolve()
+    for raw in candidates:
+        if not raw:
+            continue
+        try:
+            path = Path(os.path.expandvars(raw)).expanduser().resolve()
+            if path.is_dir() and path != home:
+                return str(path)
+        except OSError:
+            continue
+    return ""
+
+
 def load_settings() -> dict:
     data = load_json(SETTINGS_PATH, {})
     result = dict(DEFAULTS)
@@ -151,6 +256,12 @@ def load_settings() -> dict:
         for key in DEFAULTS:
             if key in data:
                 result[key] = data[key]
+    if not result.get("source"):
+        # Первый запуск (или пустое значение): подставляем стандартную
+        # папку изображений пользователя — Windows Pictures / Linux XDG.
+        pictures = default_pictures_dir()
+        if pictures:
+            result["source"] = pictures
     return result
 
 
