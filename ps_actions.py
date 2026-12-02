@@ -27,7 +27,7 @@ from ps_analyze import (
 from ps_report import write_report
 
 APP_NAME = "Photo Sorter"
-APP_VERSION = "1.1.3"
+APP_VERSION = "1.1.4"
 MANIFEST_VERSION = 2
 
 

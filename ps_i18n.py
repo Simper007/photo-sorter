@@ -397,6 +397,22 @@ EN: dict[str, str] = {
     "Улучшить:": "Improve:",
     "Предыдущее фото": "Previous photo",
     "Следующее фото": "Next photo",
+    "К удалению": "To quarantine",
+    "Переделать копию:": "Redo copy:",
+    "Переделать улучшенную копию с этим фильтром.":
+        "Redo the improved copy with this filter.",
+    "Улучшить фото (E).": "Improve photo (E).",
+    "Файл будет отправлен в карантин.": "The file will be sent to quarantine.",
+    "Пометка снята — файл останется.": "Mark removed — the file will stay.",
+    "Улучшенная копия переделана.": "The improved copy was redone.",
+    "Улучшенная копия создана — оригинал отмечен к удалению.":
+        "Improved copy created — the original is marked for quarantine.",
+    "Фото повёрнуто по часовой стрелке.": "Photo rotated clockwise.",
+    "Фото повёрнуто против часовой стрелки.": "Photo rotated counterclockwise.",
+    "Не удалось повернуть: ": "Could not rotate: ",
+    "← → — переключение · D — к удалению": "← → — switch · D — to quarantine",
+    "← → — фото · E — улучшить/отменить · R / Shift+R — поворот · D — к удалению":
+        "← → — photo · E — improve/cancel · R / Shift+R — rotate · D — to quarantine",
     "Обычное": "Normal",
     "Усилить": "Stronger",
     "Улучшить всё (обычно)": "Improve all (normal)",
@@ -514,6 +530,12 @@ ATTR_EN: dict[str, str] = {
     "Отметить все видео": "Select all videos",
     "Инвертировать выбор видео": "Invert video selection",
     "Снять все отметки видео": "Clear all video marks",
+    "Предыдущее фото (←)": "Previous photo (←)",
+    "Следующее фото (→)": "Next photo (→)",
+    "Повернуть против часовой (Shift+R)": "Rotate counterclockwise (Shift+R)",
+    "Повернуть по часовой (R)": "Rotate clockwise (R)",
+    "Предыдущее видео (←)": "Previous video (←)",
+    "Следующее видео (→)": "Next video (→)",
     "Создать улучшенную копию, оригинал отметить в карантин":
         "Create an improved copy and mark the original for quarantine",
     "Обычное улучшение для снимков с небольшими дефектами. Оригиналы будут отмечены в карантин.":

@@ -103,6 +103,80 @@ def _auto(img):
     return ImageEnhance.Sharpness(img).enhance(1.08)
 
 
+_ROTATE_FORMATS = {
+    ".jpg": "JPEG",
+    ".jpeg": "JPEG",
+    ".jpe": "JPEG",
+    ".png": "PNG",
+    ".webp": "WEBP",
+    ".bmp": "BMP",
+    ".tif": "TIFF",
+    ".tiff": "TIFF",
+}
+
+
+def rotate_image(src, clockwise: bool = True) -> dict:
+    """Поворачивает сам файл на 90° по/против часовой стрелки."""
+    if not PIL_OK:
+        raise ValueError(
+            "Для поворота снимков нужен Pillow.\n"
+            "Установите: py -m pip install pillow"
+        )
+    src = Path(src).expanduser().resolve()
+    if not src.is_file():
+        raise ValueError(f"Файл не найден:\n{src}")
+    fmt = _ROTATE_FORMATS.get(src.suffix.lower())
+    if not fmt:
+        raise ValueError("Этот формат не поддерживается для поворота.")
+
+    with Image.open(src) as im:
+        exif = im.getexif()
+        icc = im.info.get("icc_profile")
+        img = ImageOps.exif_transpose(im)
+        if img.mode not in {"RGB", "RGBA", "L"}:
+            img = img.convert("RGB")
+        img = img.rotate(-90 if clockwise else 90, expand=True)
+
+        temp = src.with_name(src.name + ".rot.tmp")
+        save_kwargs: dict = {}
+        if fmt in {"JPEG", "WEBP"}:
+            save_kwargs["quality"] = 95
+            save_kwargs["optimize"] = True
+        if fmt == "JPEG":
+            save_kwargs["progressive"] = True
+            try:
+                exif[274] = 1  # пиксели уже повёрнуты
+                if exif:
+                    save_kwargs["exif"] = exif.tobytes()
+            except Exception:
+                pass
+        if icc:
+            save_kwargs["icc_profile"] = icc
+        try:
+            img.save(temp, fmt, **save_kwargs)
+            os.replace(temp, src)
+        except Exception:
+            try:
+                temp.unlink()
+            except OSError:
+                pass
+            raise
+
+    try:
+        size = src.stat().st_size
+    except OSError:
+        size = 0
+    return {
+        "source": str(src),
+        "path": str(src),
+        "name": src.name,
+        "clockwise": bool(clockwise),
+        "width": img.width,
+        "height": img.height,
+        "bytes": size,
+    }
+
+
 def enhance_image(src, mode: str = "auto") -> dict:
     """Создаёт улучшенную копию и возвращает сведения о ней."""
     if not PIL_OK:

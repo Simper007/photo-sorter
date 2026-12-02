@@ -86,6 +86,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/icons/hicolor/512x512/apps/photo-sorter.png
 
 %changelog
+* Wed Dec 02 2026 Photo Sorter contributors - 1.1.4-1
+- Photo viewer: quarantine toggle, rotate buttons, redo-copy modes, hotkeys.
+- Video viewer: prev/next navigation and quarantine toggle.
 * Tue Dec 01 2026 Photo Sorter contributors - 1.1.3-1
 - Photo viewer compare actions, paged remaining photos, video dedupe.
 - ALT Linux RPM variant with python3-module-* dependencies.

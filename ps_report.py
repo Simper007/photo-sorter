@@ -124,6 +124,7 @@ width:min(1500px,97vw);max-height:96vh;display:flex;flex-direction:column;overfl
 .photo-actions .label{font-size:12px;color:var(--muted)}
 .photo-foot{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:10px 14px;border-top:1px solid var(--line)}
 .photo-foot .small{flex:1;min-width:180px}
+.photo-foot .small.hint,.video-foot .small.hint{flex:0 0 auto;min-width:0;color:#64748b}
 .ph .noimg{height:130px;display:flex;align-items:center;justify-content:center;color:#475569;font-size:11px}
 .fname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fname small{display:block;color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis}
@@ -386,10 +387,10 @@ function deleteAll(id){
   updateGroup(id);
   updateCount();
 }
-async function callEnhance(path, mode){
+async function callEnhance(path, mode, replace){
   const res=await fetch('/api/enhance',{method:'POST',
     headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({path:path,mode:mode})});
+    body:JSON.stringify({path:path,mode:mode,replace:!!replace})});
   const text=await res.text();
   let data={};
   try{ data=JSON.parse(text); }catch(e){}
@@ -653,7 +654,6 @@ const VIDEO_MIME={mp4:'video/mp4',m4v:'video/mp4',mov:'video/quicktime',
   webm:'video/webm',ogv:'video/ogg',mpg:'video/mpeg',mpeg:'video/mpeg',
   '3gp':'video/3gpp','3g2':'video/3gpp2',avi:'video/x-msvideo',
   mkv:'video/x-matroska',wmv:'video/x-ms-wmv'};
-let currentVideo={path:'',name:'',href:''};
 function videoHttpUrl(path, transcode){
   if(location.protocol!=='http:'&&location.protocol!=='https:') return '';
   const normalized=String(path).replace(/\\\\/g,'/');
@@ -667,30 +667,103 @@ function setVideoHint(text, alert){
   const btn=document.getElementById('videoExternal');
   if(btn) btn.classList.toggle('attention', !!alert);
 }
-function playVideo(ev, el){
-  if(ev) ev.preventDefault();
-  const path=el.dataset.video||'';
-  if(!path) return false;
-  currentVideo={
+let currentVideo={path:'',name:'',href:'',host:null};
+let videoSeq=[];
+let videoIndex=-1;
+function videoHosts(){
+  return [...document.querySelectorAll('.row.video')].filter(r=>{
+    const cb=r.querySelector('input.pick');
+    return !!cb&&!!cb.dataset.path&&r.offsetParent!==null;
+  });
+}
+function videoItemFromRow(row){
+  const cb=row.querySelector('input.pick');
+  const link=row.querySelector('a.video-preview');
+  const path=cb?cb.dataset.path:'';
+  return {
+    host:row,
     path:path,
-    name:el.dataset.name||path.split(/[\\\\/]/).pop(),
-    href:el.getAttribute('href')||''
+    name:(link&&link.dataset.name)||path.split(/[\\\\/]/).pop(),
+    href:link?link.href:''
   };
+}
+function buildVideoSequence(host){
+  videoSeq=videoHosts().map(videoItemFromRow);
+  videoIndex=videoSeq.findIndex(item=>item.host===host);
+  if(videoIndex<0) videoIndex=videoSeq.findIndex(item=>item.path===currentVideo.path);
+}
+function updateVideoPickButton(){
+  const btn=document.getElementById('videoPickBtn');
+  if(!btn) return;
+  const cb=currentVideo.host?currentVideo.host.querySelector('input.pick'):null;
+  if(!cb){ btn.hidden=true; return; }
+  btn.hidden=false;
+  const drop=cb.checked;
+  btn.textContent=psTranslate(drop?'Оставить':'К удалению');
+  btn.classList.toggle('danger', !drop);
+}
+function toggleVideoPick(){
+  const cb=currentVideo.host?currentVideo.host.querySelector('input.pick'):null;
+  if(!cb) return;
+  setPickChecked(cb, !cb.checked);
+  if(cb.dataset.group) updateGroup(cb.dataset.group);
+  updateCount();
+  updateVideoPickButton();
+  setVideoHint(cb.checked?'Файл будет отправлен в карантин.':'Пометка снята — файл останется.', false);
+}
+function showVideoAt(index){
+  if(!videoSeq.length) return;
+  if(index<0) index=0;
+  if(index>=videoSeq.length) index=videoSeq.length-1;
+  videoIndex=index;
+  const item=videoSeq[index];
+  currentVideo={path:item.path,name:item.name,href:item.href,host:item.host};
   const modal=document.getElementById('videoModal');
   const video=document.getElementById('videoPlayer');
   const title=document.getElementById('videoTitle');
   const link=document.getElementById('videoDownload');
-  if(!modal||!video) return true;
-  title.textContent=currentVideo.name;
-  video.dataset.path=path;
+  if(!modal||!video) return;
+  title.textContent=currentVideo.name+' ('+(index+1)+'/'+videoSeq.length+')';
+  video.dataset.path=currentVideo.path;
   video.dataset.transcoded='0';
   setVideoHint('', false);
-  const src=videoHttpUrl(path)||currentVideo.href;
+  const src=videoHttpUrl(currentVideo.path)||currentVideo.href;
   video.src=src;
-  if(link){ link.href=src; link.textContent=psTranslate('Открыть в новой вкладке'); }
+  if(link) link.href=src;
+  updateVideoPickButton();
+  const p=video.play(); if(p&&p.catch) p.catch(()=>{});
+}
+function videoStep(dir){
+  if(!videoSeq.length){
+    buildVideoSequence(currentVideo.host);
+    if(!videoSeq.length) return;
+    showVideoAt(videoIndex<0?0:videoIndex);
+    return;
+  }
+  showVideoAt((videoIndex+dir+videoSeq.length)%videoSeq.length);
+}
+function playVideo(ev, el){
+  if(ev) ev.preventDefault();
+  const path=el.dataset.video||'';
+  if(!path) return false;
+  const row=el.closest('.row.video');
+  currentVideo={
+    path:path,
+    name:el.dataset.name||path.split(/[\\\\/]/).pop(),
+    href:el.getAttribute('href')||'',
+    host:row
+  };
+  const modal=document.getElementById('videoModal');
+  const video=document.getElementById('videoPlayer');
+  if(!modal||!video) return true;
+  buildVideoSequence(row);
+  if(videoIndex<0){
+    videoSeq.unshift({host:row, path:path, name:currentVideo.name, href:currentVideo.href});
+    videoIndex=0;
+  }
   modal.classList.remove('hidden');
   document.body.style.overflow='hidden';
-  const p=video.play(); if(p&&p.catch) p.catch(()=>{});
+  showVideoAt(videoIndex);
   return false;
 }
 function tryTranscode(){
@@ -716,6 +789,9 @@ function closeVideo(){
   const video=document.getElementById('videoPlayer');
   if(video){ video.pause(); video.removeAttribute('src'); video.load(); }
   if(modal) modal.classList.add('hidden');
+  videoSeq=[];
+  videoIndex=-1;
+  currentVideo={path:'',name:'',href:'',host:null};
   const photo=document.getElementById('photoModal');
   if(!photo||photo.classList.contains('hidden')) document.body.style.overflow='';
 }
@@ -774,22 +850,47 @@ function setPhotoHint(text, isError){
   hint.textContent=text?psTranslate(text):'';
   hint.classList.toggle('err', !!isError);
 }
+function photoPickCheckbox(){
+  return currentPhoto.host?currentPhoto.host.querySelector('input.pick'):null;
+}
+function updatePhotoPickButton(){
+  const btn=document.getElementById('photoPickBtn');
+  if(!btn) return;
+  const cb=photoPickCheckbox();
+  if(!cb){ btn.hidden=true; return; }
+  btn.hidden=false;
+  const drop=cb.checked;
+  btn.textContent=psTranslate(drop?'Оставить':'К удалению');
+  btn.classList.toggle('danger', !drop);
+}
+function togglePhotoPick(){
+  const cb=photoPickCheckbox();
+  if(!cb) return;
+  setPickChecked(cb, !cb.checked);
+  if(cb.dataset.group) updateGroup(cb.dataset.group);
+  updateCount();
+  updatePhotoPickButton();
+  setPhotoHint(cb.checked?'Файл будет отправлен в карантин.':'Пометка снята — файл останется.', false);
+}
 function renderPhotoActions(){
   const actions=document.getElementById('photoEnhanceActions');
   if(!actions) return;
   actions.innerHTML='';
+  const host=currentPhoto.host;
   if(currentPhoto.enhancedUrl){
     const label=document.createElement('span');
     label.className='label';
-    label.textContent=psTranslate('Сравнение:');
+    label.textContent=psTranslate('Переделать копию:');
     actions.appendChild(label);
-    const keep=document.createElement('button');
-    keep.type='button';
-    keep.className='tiny';
-    keep.textContent=psTranslate('Оставить улучшенную');
-    keep.title=psTranslate('Оригинал будет отправлен в карантин — останется улучшенная копия.');
-    keep.onclick=()=>keepImprovedFromViewer();
-    actions.appendChild(keep);
+    [['mild','Обычное'],['sharpen','Усилить']].forEach(pair=>{
+      const btn=document.createElement('button');
+      btn.type='button';
+      btn.className='tiny';
+      btn.textContent=psTranslate(pair[1]);
+      btn.title=psTranslate('Переделать улучшенную копию с этим фильтром.');
+      btn.onclick=()=>enhanceFromViewer(pair[0], btn, true);
+      actions.appendChild(btn);
+    });
     const cancel=document.createElement('button');
     cancel.type='button';
     cancel.className='tiny danger';
@@ -800,7 +901,6 @@ function renderPhotoActions(){
     return;
   }
   if(isImprovedPath(currentPhoto.path)) return;
-  const host=currentPhoto.host;
   const buttons=host?[...host.querySelectorAll('.act-enhance,.enh-btn')]
     .filter(b=>b.style.display!=='none'):[];
   if(buttons.length){
@@ -813,26 +913,60 @@ function renderPhotoActions(){
       btn.type='button';
       btn.className='tiny';
       btn.textContent=psTranslate(srcBtn.dataset.label||srcBtn.textContent.trim());
+      btn.title=psTranslate('Улучшить фото (E).');
       btn.onclick=()=>enhanceFromViewer(srcBtn.dataset.mode||'mild', btn);
       actions.appendChild(btn);
     });
   }
 }
-function keepImprovedFromViewer(){
-  if(!currentPhoto.host) return;
-  const cb=currentPhoto.host.querySelector('input.pick');
-  if(!cb) return;
-  setPickChecked(cb, true);
-  if(cb.dataset.group) updateGroup(cb.dataset.group);
-  updateCount();
-  setPhotoHint('Оригинал будет отправлен в карантин — останется улучшенная копия.', false);
+function photoHotkeyEnhance(){
+  if(currentPhoto.enhancedUrl){ cancelImprovementFromViewer(null); return; }
+  if(isImprovedPath(currentPhoto.path)) return;
+  const host=currentPhoto.host;
+  const srcBtn=host?[...host.querySelectorAll('.act-enhance,.enh-btn')]
+    .find(b=>b.style.display!=='none'):null;
+  enhanceFromViewer((srcBtn&&srcBtn.dataset.mode)||'mild', srcBtn||null, false);
+}
+async function rotateFromViewer(clockwise){
+  if(!currentPhoto.path) return;
+  const btn=document.getElementById(clockwise?'photoRotateCw':'photoRotateCcw');
+  if(btn) btn.disabled=true;
+  try{
+    const res=await fetch('/api/rotate',{method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({path:currentPhoto.path,direction:clockwise?'cw':'ccw'})});
+    const text=await res.text();
+    let data={}; try{ data=JSON.parse(text); }catch(e){}
+    if(!res.ok) throw new Error((data&&data.error)||text||('HTTP '+res.status));
+    const src=photoHttpUrl(currentPhoto.path);
+    const v='v='+Date.now();
+    if(src){
+      const bust=src+(src.indexOf('?')>=0?'&':'?')+v;
+      const orig=document.getElementById('photoOriginal');
+      const origLink=document.getElementById('photoOriginalLink');
+      if(orig) orig.src=bust;
+      if(origLink) origLink.href=bust;
+    }
+    if(data.improved_url){
+      currentPhoto.enhancedUrl=data.improved_url+(data.improved_url.indexOf('?')>=0?'&':'?')+v;
+      const entry=photoSeq[photoIndex];
+      if(entry) entry.enhancedUrl=currentPhoto.enhancedUrl;
+      const improved=document.getElementById('photoImproved');
+      if(improved) improved.src=currentPhoto.enhancedUrl;
+    }
+    setPhotoHint(clockwise?'Фото повёрнуто по часовой стрелке.':'Фото повёрнуто против часовой стрелки.', false);
+  }catch(e){
+    setPhotoHint('Не удалось повернуть: '+e.message, true);
+  }finally{
+    if(btn) btn.disabled=false;
+  }
 }
 async function cancelImprovementFromViewer(btn){
   if(!currentPhoto.host) return;
   const host=currentPhoto.host;
   const cb=host.querySelector('input.pick');
   if(!cb) return;
-  btn.disabled=true;
+  if(btn) btn.disabled=true;
   await cancelEnhance(cb, ()=>{
     if(host.classList.contains('ph')){
       resetCardEnhanced(host, 'Оригинал оставлен.');
@@ -881,6 +1015,7 @@ function showPhotoAt(index){
   }
   setPhotoHint(showImproved?'Оригинал и улучшенная копия рядом':'', false);
   renderPhotoActions();
+  updatePhotoPickButton();
 }
 function openPhoto(path, enhancedUrl, href, host){
   const modal=document.getElementById('photoModal');
@@ -907,30 +1042,30 @@ function photoStep(dir){
   const next=(photoIndex+dir+photoSeq.length)%photoSeq.length;
   showPhotoAt(next);
 }
-async function enhanceFromViewer(mode, btn){
+async function enhanceFromViewer(mode, btn, replace){
   if(!currentPhoto.host) return;
   const host=currentPhoto.host;
   const cb=host.querySelector('input.pick');
   if(!cb) return;
-  const old=btn.textContent;
-  btn.disabled=true;
-  btn.textContent=psTranslate('Улучшаю…');
+  const old=btn?btn.textContent:'';
+  if(btn){ btn.disabled=true; btn.textContent=psTranslate('Улучшаю…'); }
   try{
-    const data=await callEnhance(currentPhoto.path, mode);
+    const data=await callEnhance(currentPhoto.path, mode, replace);
     setPickChecked(cb, true);
     if(host.classList.contains('ph')) markCardEnhanced(host, data, true);
     else markRowEnhanced(host, data);
     if(cb.dataset.group) updateGroup(cb.dataset.group);
     updateCount();
-    const url=enhUrl(data);
+    let url=enhUrl(data);
+    if(replace) url+=((url.indexOf('?')>=0)?'&':'?')+'v='+Date.now();
     currentPhoto.enhancedUrl=url;
     const entry=photoSeq[photoIndex];
     if(entry) entry.enhancedUrl=url;
     updateRemainingUi();
     showPhotoAt(photoIndex);
+    setPhotoHint(replace?'Улучшенная копия переделана.':'Улучшенная копия создана — оригинал отмечен к удалению.', false);
   }catch(e){
-    btn.disabled=false;
-    btn.textContent=old;
+    if(btn){ btn.disabled=false; btn.textContent=old; }
     setPhotoHint('Не удалось: '+e.message, true);
   }
 }
@@ -1204,13 +1339,26 @@ document.addEventListener('DOMContentLoaded',()=>{
       closePhoto();
       return;
     }
-    if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight') return;
-    const photoModal=document.getElementById('photoModal');
-    if(!photoModal||photoModal.classList.contains('hidden')) return;
     const tag=(e.target&&e.target.tagName)||'';
     if(tag==='INPUT'||tag==='SELECT'||tag==='TEXTAREA') return;
-    e.preventDefault();
-    photoStep(e.key==='ArrowLeft'?-1:1);
+    const photoModal=document.getElementById('photoModal');
+    const videoModal=document.getElementById('videoModal');
+    const photoOpen=photoModal&&!photoModal.classList.contains('hidden');
+    const videoOpen=videoModal&&!videoModal.classList.contains('hidden');
+    if(videoOpen&&!photoOpen){
+      const key=e.key.toLowerCase();
+      if(e.key==='ArrowLeft'){ e.preventDefault(); videoStep(-1); return; }
+      if(e.key==='ArrowRight'){ e.preventDefault(); videoStep(1); return; }
+      if(key==='delete'||key==='backspace'||key==='d'){ e.preventDefault(); toggleVideoPick(); return; }
+      return;
+    }
+    if(!photoOpen) return;
+    const key=e.key.toLowerCase();
+    if(e.key==='ArrowLeft'){ e.preventDefault(); photoStep(-1); return; }
+    if(e.key==='ArrowRight'){ e.preventDefault(); photoStep(1); return; }
+    if(key==='e'){ e.preventDefault(); photoHotkeyEnhance(); return; }
+    if(key==='r'&&!e.ctrlKey&&!e.altKey){ e.preventDefault(); rotateFromViewer(!e.shiftKey); return; }
+    if(key==='delete'||key==='backspace'||key==='d'){ e.preventDefault(); togglePhotoPick(); return; }
   });
   reportTranslate();
   applyRemainingPagination();
@@ -1945,12 +2093,16 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
 <div class="video-modal hidden" id="videoModal" role="dialog" aria-modal="true">
   <div class="video-box">
     <div class="video-head">
+      <button type="button" class="photo-nav" onclick="videoStep(-1)" title="Предыдущее видео (←)">‹</button>
+      <button type="button" class="photo-nav" onclick="videoStep(1)" title="Следующее видео (→)">›</button>
       <b id="videoTitle">Видео</b>
       <button type="button" onclick="closeVideo()">Закрыть</button>
     </div>
     <video id="videoPlayer" controls playsinline preload="metadata"></video>
     <div class="video-foot">
       <span class="small" id="videoHint"></span>
+      <span class="small hint">← → — переключение · D — к удалению</span>
+      <button type="button" id="videoPickBtn" class="tiny" onclick="toggleVideoPick()">К удалению</button>
       <a id="videoDownload" href="#" target="_blank" rel="noopener">Открыть в новой вкладке</a>
       <button type="button" id="videoExternal" onclick="openVideoExternal()">Открыть в проигрывателе</button>
       <button type="button" onclick="closeVideo()">Закрыть</button>
@@ -1960,8 +2112,10 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
 <div class="photo-modal hidden" id="photoModal" role="dialog" aria-modal="true">
   <div class="photo-box">
     <div class="photo-head">
-      <button type="button" class="photo-nav" onclick="photoStep(-1)" title="Предыдущее фото">‹</button>
-      <button type="button" class="photo-nav" onclick="photoStep(1)" title="Следующее фото">›</button>
+      <button type="button" class="photo-nav" onclick="photoStep(-1)" title="Предыдущее фото (←)">‹</button>
+      <button type="button" class="photo-nav" onclick="photoStep(1)" title="Следующее фото (→)">›</button>
+      <button type="button" class="photo-nav" id="photoRotateCcw" onclick="rotateFromViewer(false)" title="Повернуть против часовой (Shift+R)">⟲</button>
+      <button type="button" class="photo-nav" id="photoRotateCw" onclick="rotateFromViewer(true)" title="Повернуть по часовой (R)">⟳</button>
       <b id="photoTitle">Фото</b>
       <span class="small" id="photoCompare"></span>
       <button type="button" onclick="closePhoto()">Закрыть</button>
@@ -1978,6 +2132,8 @@ def build_report(root: Path, records: list[dict], analysis: dict, summary: dict,
     </div>
     <div class="photo-foot">
       <span class="small">Клик по миниатюре открывает оригинал; если улучшенная копия уже создана, она показана рядом.</span>
+      <span class="small hint">← → — фото · E — улучшить/отменить · R / Shift+R — поворот · D — к удалению</span>
+      <button type="button" id="photoPickBtn" class="tiny" onclick="togglePhotoPick()">К удалению</button>
       <div class="photo-actions" id="photoEnhanceActions"></div>
       <a id="photoOriginalLink" href="#" target="_blank" rel="noopener">Открыть оригинал</a>
       <a id="photoImprovedLink" href="#" target="_blank" rel="noopener">Открыть улучшенную</a>

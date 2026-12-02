@@ -20,7 +20,7 @@ jobs:
       - name: Build Windows release
         shell: pwsh
         run: |
-          $v = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { '1.1.3' }
+          $v = if ($env:GITHUB_REF_NAME -match '^v(.+)$') { $Matches[1] } else { '1.1.4' }
           ./packaging/build_windows.ps1 -Version $v
       - uses: actions/upload-artifact@v4
         with:
@@ -43,7 +43,7 @@ jobs:
           if [[ "$GITHUB_REF_NAME" == v* ]]; then
             VERSION="${GITHUB_REF_NAME#v}"
           else
-            VERSION=1.1.3
+            VERSION=1.1.4
           fi
           VERSION="$VERSION" bash packaging/build_linux.sh
       - uses: actions/upload-artifact@v4

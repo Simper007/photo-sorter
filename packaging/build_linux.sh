@@ -2,7 +2,7 @@
 # Собирает Linux tar.gz и, если доступен rpmbuild, RPM-пакет.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VERSION="${VERSION:-1.1.3}"
+VERSION="${VERSION:-1.1.4}"
 NAME="PhotoSorter-$VERSION"
 BUILD="$ROOT/build/$NAME"
 RELEASE="$ROOT/release"

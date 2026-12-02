@@ -42,7 +42,7 @@ from ps_actions import (
     undo_operation,
 )
 from ps_analyze import REASON_LABELS, VIDEO_EXT
-from ps_enhance import enhance_image
+from ps_enhance import enhance_image, rotate_image
 from ps_i18n import I18N_JS
 
 def _app_data_dir() -> Path:
@@ -802,6 +802,7 @@ class Handler(BaseHTTPRequestHandler):
                 "/api/open": self._api_open,
                 "/api/enhance": self._api_enhance,
                 "/api/enhance/cancel": self._api_enhance_cancel,
+                "/api/rotate": self._api_rotate,
                 "/api/report/activate": self._api_report_activate,
                 "/api/settings": self._api_settings,
                 "/api/shutdown": self._api_shutdown,
@@ -911,10 +912,11 @@ class Handler(BaseHTTPRequestHandler):
         if not source.is_relative_to(base):
             raise ValueError("Улучшать можно только файлы из папки активного отчёта.")
         key = os.path.normcase(str(source))
+        replace = bool(data.get("replace"))
         with self.app.enhance_lock:
             state = self.app.load_enhancements()
             existing = state.get(key)
-            if isinstance(existing, dict):
+            if isinstance(existing, dict) and not replace:
                 improved = Path(str(existing.get("improved") or ""))
                 if improved.is_file():
                     result = {
@@ -927,7 +929,38 @@ class Handler(BaseHTTPRequestHandler):
                     result["url"] = media_url("image", improved)
                     self._json(result)
                     return
-                state.pop(key, None)
+            if replace:
+                # Переделываем копию: удаляем прежнюю, чтобы новое имя было
+                # тем же <имя>_improved.jpg, а не _improved_2.
+                candidates: list[Path] = []
+                if isinstance(existing, dict):
+                    candidates.append(Path(str(existing.get("improved") or "")))
+                try:
+                    candidates.extend(source.parent.glob(source.stem + "_improved*.jpg"))
+                except OSError:
+                    pass
+                seen: set[str] = set()
+                for cand in candidates:
+                    try:
+                        resolved = cand.resolve()
+                    except OSError:
+                        continue
+                    if str(resolved).lower() in seen:
+                        continue
+                    seen.add(str(resolved).lower())
+                    try:
+                        if (resolved.is_file()
+                                and resolved.parent == source.parent
+                                and "_improved" in cand.stem):
+                            cand.unlink()
+                    except OSError as exc:
+                        app_log(f"Не удалось удалить прежнюю улучшенную копию {cand}: {exc}")
+                if isinstance(existing, dict):
+                    state.pop(key, None)
+            elif isinstance(existing, dict):
+                improved = Path(str(existing.get("improved") or ""))
+                if not improved.is_file():
+                    state.pop(key, None)
             result = enhance_image(source, str(data.get("mode") or "auto"))
             state[key] = {
                 "source": str(source),
@@ -980,6 +1013,52 @@ class Handler(BaseHTTPRequestHandler):
             except OSError as exc:
                 app_log(f"Не удалось удалить улучшенную копию {improved}: {exc}")
         self._json({"cancelled": bool(record), "path": str(source), "deleted": deleted})
+
+    def _api_rotate(self, data: dict) -> None:
+        raw = str(data.get("path") or "").strip()
+        if not raw:
+            raise ValueError("Не указан файл для поворота.")
+        root = (self.app.active_report_root
+                or str(self.app.settings.get("source") or "")).strip()
+        source = Path(raw).expanduser().resolve()
+        if root and not source.is_relative_to(Path(root).expanduser().resolve()):
+            raise ValueError("Файл вне папки активного отчёта.")
+        clockwise = str(data.get("direction") or "cw").lower() != "ccw"
+        key = os.path.normcase(str(source))
+        improved_path = ""
+        with self.app.enhance_lock:
+            result = rotate_image(source, clockwise)
+            state = self.app.load_enhancements()
+            candidates: list[Path] = []
+            record = state.get(key)
+            if isinstance(record, dict):
+                improved = Path(str(record.get("improved") or ""))
+                if improved.is_file():
+                    candidates.append(improved)
+            if not candidates:
+                try:
+                    found = sorted(
+                        source.parent.glob(source.stem + "_improved*.jpg"),
+                        key=lambda p: p.stat().st_mtime,
+                        reverse=True,
+                    )
+                    candidates.extend(found[:1])
+                except OSError:
+                    pass
+            for improved in candidates:
+                try:
+                    if (improved.is_file()
+                            and improved.parent.resolve() == source.parent.resolve()):
+                        rotate_image(improved, clockwise)
+                        improved_path = str(improved)
+                        break
+                except (OSError, ValueError) as exc:
+                    app_log(f"Не удалось повернуть улучшенную копию {improved}: {exc}")
+        result["improved"] = improved_path
+        result["improved_url"] = (
+            media_url("image", Path(improved_path)) if improved_path else ""
+        )
+        self._json(result)
 
     def _api_enhancements(self, data: dict) -> None:
         with self.app.enhance_lock:
@@ -1586,7 +1665,6 @@ animation:fade .15s ease}
     <div class="brand"><span class="dot"></span><span>Photo Sorter</span>
       <span class="ver">v__VERSION__</span></div>
     <span class="badge" id="serverBadge">локальный сервер</span>
-    <span class="badge ok" id="selectionBadge">Выбор: 0</span>
     <div class="header-actions">
       <select id="langSelect" class="lang-select" title="Language / Язык">
         <option value="ru">Русский</option>
@@ -2098,7 +2176,6 @@ function updateSelectionUI(selection){
         : Number((ST.selection && ST.selection.rev) || 0)
     };
   }
-  $('#selectionBadge').textContent = 'Выбор: ' + count;
   $('#qSelectionNote').textContent = count
     ? `Сейчас выбрано: ${count} файл(ов), ${fmtBytes(selection.bytes)}`
     : 'Пока ничего не выбрано — отметьте файлы в отчёте';
