@@ -15,6 +15,19 @@ Photo Sorter помогает разобрать большой фотоархи
 
 ---
 
+## Где живёт проект
+
+- **Основной репозиторий и релизы:** <https://gitverse.ru/simper/photo-sorter>
+- **Резервная копия:** <https://github.com/Simper007/photo-sorter>
+  (может отставать от основной площадки)
+- **Правила участия:** [CONTRIBUTING.md](CONTRIBUTING.md)
+- **Политика безопасности:** [SECURITY.md](SECURITY.md)
+- **Кодекс поведения:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
+Об уязвимостях сообщайте приватно — порядок описан в политике безопасности.
+
+---
+
 ## Скриншоты
 
 ![Главное окно Photo Sorter](assets/screenshot-main.png)
@@ -393,10 +406,13 @@ photo-sorter\
 ├── ps_i18n.py                   # словарь RU→EN
 ├── assets\                      # иконки
 ├── packaging\                   # PyInstaller, RPM spec, launcher
-├── .github\workflows\           # CI: Windows zip, Linux tar.gz + rpm
+├── .github\workflows\           # CI резервного репозитория на GitHub
 ├── requirements.txt
 ├── pyproject.toml
 ├── CHANGELOG.md
+├── CONTRIBUTING.md              # правила участия
+├── SECURITY.md                  # политика безопасности
+├── CODE_OF_CONDUCT.md           # кодекс поведения
 └── LICENSE
 ```
 
