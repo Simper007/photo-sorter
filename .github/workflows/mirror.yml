@@ -1,0 +1,54 @@
+name: mirror
+
+# GitVerse — основная площадка. Этот workflow переносит ветки и теги
+# из GitVerse в GitHub, чтобы резервная копия не отставала.
+on:
+  schedule:
+    # Каждые 15 минут. GitHub может запускать задание с задержкой.
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: mirror-gitverse
+  cancel-in-progress: false
+
+jobs:
+  mirror:
+    name: GitVerse → GitHub
+    runs-on: ubuntu-latest
+    steps:
+      - name: Push branches and tags
+        env:
+          SRC: https://gitverse.ru/simper/photo-sorter.git
+          DST: https://github.com/${{ github.repository }}.git
+          TOKEN: ${{ secrets.MIRROR_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TOKEN:-}" ]; then
+            echo "::error::Secret MIRROR_TOKEN is not set"
+            exit 1
+          fi
+
+          for attempt in 1 2 3; do
+            rm -rf mirror.git
+            if git clone --mirror --quiet "$SRC" mirror.git; then
+              break
+            fi
+            echo "clone failed (attempt $attempt), retrying in 10s"
+            sleep 10
+          done
+          if [ ! -d mirror.git ]; then
+            echo "::error::could not clone $SRC"
+            exit 1
+          fi
+
+          cd mirror.git
+          # Токен передаём заголовком, чтобы он не попал в вывод команд.
+          auth=$(printf 'x-access-token:%s' "$TOKEN" | base64 -w0)
+          git -c "http.extraheader=Authorization: Basic $auth" push \
+            --force --prune "$DST" \
+            '+refs/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
