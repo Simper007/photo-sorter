@@ -1,5 +1,5 @@
 param(
-    [string]$Version = "1.1.4"
+    [string]$Version = "1.1.5"
 )
 $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -14,7 +14,7 @@ if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $dist = Join-Path $Root "dist\PhotoSorter"
 if (-not (Test-Path $dist)) { throw "dist folder not found: $dist" }
-Copy-Item README.md, LICENSE, CHANGELOG.md -Destination $dist -Force
+Copy-Item README.md, LICENSE, CHANGELOG.md, SECURITY.md, CONTRIBUTING.md, CODE_OF_CONDUCT.md -Destination $dist -Force
 $release = Join-Path $Root "release"
 New-Item -ItemType Directory -Force -Path $release | Out-Null
 $zip = Join-Path $release "PhotoSorter-$Version-windows-x64.zip"

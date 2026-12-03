@@ -2,7 +2,7 @@
 # Собирает Linux tar.gz и, если доступен rpmbuild, RPM-пакет.
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-VERSION="${VERSION:-1.1.4}"
+VERSION="${VERSION:-1.1.5}"
 NAME="PhotoSorter-$VERSION"
 BUILD="$ROOT/build/$NAME"
 RELEASE="$ROOT/release"
@@ -10,9 +10,10 @@ rm -rf "$BUILD"
 mkdir -p "$BUILD" "$RELEASE"
 
 cd "$ROOT"
-cp -a *.py README.md LICENSE CHANGELOG.md requirements.txt pyproject.toml assets "$BUILD/"
+cp -a *.py README.md LICENSE CHANGELOG.md SECURITY.md CONTRIBUTING.md CODE_OF_CONDUCT.md requirements.txt pyproject.toml assets "$BUILD/"
 cp -a packaging/photo-sorter packaging/photo-sorter.desktop "$BUILD/"
-chmod +x "$BUILD/photo-sorter"
+find "$BUILD" -type f -exec chmod 644 {} +
+chmod 755 "$BUILD/photo-sorter"
 
 TAR="$RELEASE/$NAME-linux-x64.tar.gz"
 tar --owner=0 --group=0 --numeric-owner -czf "$TAR" -C "$ROOT/build" "$NAME"

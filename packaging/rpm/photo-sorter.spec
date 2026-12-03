@@ -66,7 +66,8 @@ English, per-section selection, autosave, TXT import/export, sorting and undo.
 %install
 rm -rf %{buildroot}
 install -d %{buildroot}/opt/photo-sorter
-cp -a *.py README.md LICENSE CHANGELOG.md requirements.txt pyproject.toml assets \
+cp -a *.py README.md LICENSE CHANGELOG.md SECURITY.md CONTRIBUTING.md \
+      CODE_OF_CONDUCT.md requirements.txt pyproject.toml assets \
       %{buildroot}/opt/photo-sorter/
 install -Dm755 photo-sorter %{buildroot}/opt/photo-sorter/photo-sorter
 install -Dm644 photo-sorter.desktop \
@@ -86,6 +87,9 @@ update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
 %{_datadir}/icons/hicolor/512x512/apps/photo-sorter.png
 
 %changelog
+* Thu Dec 03 2026 Photo Sorter contributors - 1.1.5-1
+- Security policy, contribution guide and code of conduct.
+- Reject cross-origin requests to the local API.
 * Wed Dec 02 2026 Photo Sorter contributors - 1.1.4-1
 - Photo viewer: quarantine toggle, rotate buttons, redo-copy modes, hotkeys.
 - Video viewer: prev/next navigation and quarantine toggle.
