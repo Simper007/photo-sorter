@@ -1,0 +1,35 @@
+name: Mirror to GitHub
+
+# GitVerse — основная площадка. По каждому push и тегу этот workflow
+# переносит ветки и теги в GitHub, чтобы резервная копия не отставала.
+# Секреты: GH_MIRROR_ACTOR, GH_MIRROR_REPO, GH_MIRROR_TOKEN.
+
+on:
+  push:
+    branches:
+      - '*'
+    tags:
+      - '*'
+
+jobs:
+  mirror:
+    runs-on: ubuntu-cloud-runner
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch all branches and tags
+        run: |
+          git fetch --prune --no-tags origin \
+            '+refs/heads/*:refs/mirror/heads/*' \
+            '+refs/tags/*:refs/tags/*'
+
+      - name: Push to GitHub
+        env:
+          TARGET_REPO: "https://${{ secrets.GH_MIRROR_ACTOR }}:${{ secrets.GH_MIRROR_TOKEN }}@github.com/${{ secrets.GH_MIRROR_ACTOR }}/${{ secrets.GH_MIRROR_REPO }}"
+        run: |
+          git push --force --prune "$TARGET_REPO" \
+            '+refs/mirror/heads/*:refs/heads/*' \
+            '+refs/tags/*:refs/tags/*'
