@@ -1,35 +1,35 @@
-name: Mirror to GitHub
-
-# GitVerse — основная площадка. По каждому push и тегу этот workflow
-# переносит ветки и теги в GitHub, чтобы резервная копия не отставала.
-# Секреты: GH_MIRROR_ACTOR, GH_MIRROR_REPO, GH_MIRROR_TOKEN.
+name: Mirror Repository
 
 on:
   push:
     branches:
-      - '*'
+      - '*'  # Зеркалировать все ветки
     tags:
-      - '*'
+      - '*'  # Зеркалировать все теги
 
 jobs:
   mirror:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-cloud-runner
+    permissions:
+      contents: write  # Требуется для force push
+
     steps:
-      - name: Checkout
+      - name: Checkout code
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # Полная история коммитов
 
-      - name: Fetch all branches and tags
+      - name: Configure Git
         run: |
-          git fetch --prune --no-tags origin \
-            '+refs/heads/*:refs/mirror/heads/*' \
-            '+refs/tags/*:refs/tags/*'
+          git config --global user.name "Simper007"
+          git config --global user.email "Simper007@users.noreply.github.com"
 
-      - name: Push to GitHub
+      - name: Mirror to Remote
         env:
           TARGET_REPO: "https://${{ secrets.GH_MIRROR_ACTOR }}:${{ secrets.GH_MIRROR_TOKEN }}@github.com/${{ secrets.GH_MIRROR_ACTOR }}/${{ secrets.GH_MIRROR_REPO }}"
         run: |
-          git push --force --prune "$TARGET_REPO" \
-            '+refs/mirror/heads/*:refs/heads/*' \
-            '+refs/tags/*:refs/tags/*'
+          # Добавляем целевой репозиторий как remote
+          git remote add target $TARGET_REPO
+
+          # Синхронизируем все ветки и теги
+          git push --mirror --force target
