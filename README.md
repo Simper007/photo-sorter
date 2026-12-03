@@ -116,7 +116,13 @@ RPM-пакеты собраны в двух вариантах — с имена
 - `photo-sorter-1.1.5-1.x86_64.rpm` — Fedora и совместимые
   RPM-дистрибутивы (`python3-pillow`, `python3-numpy`).
 
+В релизе на GitVerse оба пакета приложены одним архивом
+`photo-sorter-1.1.5-rpm.tar.gz` — распакуйте его перед установкой.
+Отдельные файлы `.rpm` доступны в зеркале на GitHub.
+
 ```bash
+tar -xzf photo-sorter-1.1.5-rpm.tar.gz
+
 # ALT Linux 11.4
 sudo apt-get install ./photo-sorter-1.1.5-1.alt.x86_64.rpm
 photo-sorter
@@ -124,6 +130,8 @@ photo-sorter
 # Fedora: подпись не проверяется
 sudo dnf install --nogpgcheck ./photo-sorter-1.1.5-1.x86_64.rpm
 ```
+
+Контрольные суммы всех файлов релиза — в `SHA256SUMS.txt`.
 
 RPM устанавливает приложение в `/opt/photo-sorter`, ярлык — в
 `/usr/bin/photo-sorter`. Нужны Python 3.10+, Pillow и numpy. Для HEIC/HEIF
