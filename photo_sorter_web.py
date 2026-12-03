@@ -742,9 +742,35 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Некорректный запрос.")
         return data if isinstance(data, dict) else {}
 
+    def _local_request(self) -> bool:
+        """Отсекаем запросы с чужим Host/Origin (CSRF и DNS rebinding)."""
+        try:
+            port = self.server.server_address[1]
+        except Exception:
+            return True
+        allowed_hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        host = (self.headers.get("Host") or "").strip().lower()
+        if host and host not in allowed_hosts:
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        if not origin:
+            return True
+        try:
+            parsed = urlparse(origin)
+            return (
+                parsed.scheme == "http"
+                and parsed.hostname in ("127.0.0.1", "localhost")
+                and parsed.port == port
+            )
+        except ValueError:
+            return False
+
     # --- GET -------------------------------------------------------------
 
     def do_GET(self):  # noqa: N802
+        if not self._local_request():
+            self._error("Доступ запрещён.", 403)
+            return
         parsed = urlparse(self.path)
         path = unquote(parsed.path)
         try:
@@ -924,6 +950,9 @@ class Handler(BaseHTTPRequestHandler):
         self.do_GET()
 
     def do_POST(self):  # noqa: N802
+        if not self._local_request():
+            self._error("Доступ запрещён.", 403)
+            return
         path = urlparse(self.path).path
         try:
             data = self._body()
