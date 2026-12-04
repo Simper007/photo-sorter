@@ -19,10 +19,7 @@ Photo Sorter помогает разобрать большой фотоархи
 
 - **Основной репозиторий и релизы:** <https://gitverse.ru/simper/photo-sorter>
 - **Зеркало на GitHub:** <https://github.com/Simper007/photo-sorter>
-  — обновляется автоматически из GitVerse по каждому push (CI/CD,
-  `.gitverse/workflows/mirror_to_gh.yaml`) и раз в 15 минут как резерв
-  (workflow `mirror` на GitHub). Ветки и теги, созданные напрямую на
-  GitHub, перезаписываются, поэтому все изменения вносите в GitVerse.
+  — зеркало репозитория GitVerse. Все изменения вносите в GitVerse.
 - **Правила участия:** [CONTRIBUTING.md](CONTRIBUTING.md)
 - **Политика безопасности:** [SECURITY.md](SECURITY.md)
 - **Кодекс поведения:** [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
@@ -417,8 +414,8 @@ photo-sorter\
 ├── ps_i18n.py                   # словарь RU→EN
 ├── assets\                      # иконки
 ├── packaging\                   # PyInstaller, RPM spec, launcher
-├── .github\workflows\           # CI и зеркалирование GitVerse → GitHub
-├── .gitverse\workflows\         # зеркалирование GitVerse → GitHub через CI/CD
+├── .github\workflows\           # CI
+├── .gitverse\workflows\         # CI/CD
 ├── requirements.txt
 ├── pyproject.toml
 ├── CHANGELOG.md

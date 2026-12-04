@@ -2,10 +2,8 @@ name: mirror
 
 # GitVerse — основная площадка. Этот workflow переносит ветки и теги
 # из GitVerse в GitHub, чтобы резервная копия не отставала.
+# Обычно зеркалирование делает CI/CD GitVerse; этот workflow — ручной резерв.
 on:
-  schedule:
-    # Каждые 15 минут. GitHub может запускать задание с задержкой.
-    - cron: "*/15 * * * *"
   workflow_dispatch:
 
 permissions:

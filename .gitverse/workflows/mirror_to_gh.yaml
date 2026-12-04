@@ -24,6 +24,11 @@ jobs:
           git config --global user.name "Simper007"
           git config --global user.email "Simper007@users.noreply.github.com"
 
+      - name: Drop remote-tracking refs
+        run: |
+          # Иначе git push --mirror создаст на GitHub refs/remotes/origin/*.
+          git for-each-ref --format='delete %(refname)' refs/remotes | git update-ref --stdin
+
       - name: Mirror to Remote
         env:
           TARGET_REPO: "https://${{ secrets.GH_MIRROR_ACTOR }}:${{ secrets.GH_MIRROR_TOKEN }}@github.com/${{ secrets.GH_MIRROR_ACTOR }}/${{ secrets.GH_MIRROR_REPO }}"
